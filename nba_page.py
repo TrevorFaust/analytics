@@ -385,9 +385,9 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
         )
     )
     values = pandas.concat([ordered["b2b_ts"], ordered["rest_ts"]])
-    floor = float(values.min()) - 0.012
-    gap = max((float(values.max()) - floor) * 0.22, 0.035)
-    figure.update_traces(base=floor)
+    low = float(values.min())
+    high = float(values.max())
+    span = max(high - low, 0.04)
     figure.update_layout(
         **chart_layout(max(420, 64 * len(ordered) + 40)),
         yaxis=dict(
@@ -395,14 +395,14 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
             categoryarray=ordered["name"].tolist(),
             showgrid=False,
             tickfont=dict(color=CREAM, size=14),
-            ticklabelstandoff=18,
+            ticklabelstandoff=28,
             title=None,
         ),
         xaxis=axis(),
     )
     figure.update_xaxes(
         tickformat=".0%",
-        range=[floor - gap, float(values.max()) + 0.04],
+        range=[low - span * 0.06, high + span * 0.1],
         title=dict(text="True shooting", font=dict(color=CREAM, size=13), standoff=10),
     )
     return figure
@@ -638,7 +638,7 @@ def hot_cold_switch(
           spec.layout.margin = Object.assign({{}}, spec.layout.margin, {{l: 188, r: 28, t: 18, b: 72}});
           if (spec.layout.yaxis) {{
             spec.layout.yaxis.automargin = true;
-            spec.layout.yaxis.ticklabelstandoff = 18;
+            if (spec.layout.yaxis.ticklabelstandoff == null) spec.layout.yaxis.ticklabelstandoff = 18;
           }}
           if (spec.layout.xaxis) spec.layout.xaxis.automargin = true;
           return spec;
