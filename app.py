@@ -685,6 +685,10 @@ def personal_copy() -> bool:
     return "localhost" in blob or "127.0.0.1" in blob
 
 
+def story_removed(key: str) -> bool:
+    return load_story().get(key, "").strip().lower() in {"delete", "deleted"}
+
+
 def story_line(key: str, default: str) -> str:
     saved = load_story().get(key, "")
     if saved.strip():
@@ -698,9 +702,7 @@ def story_html(text: str) -> str:
 
 def story_paragraph(key: str, default: str, css_class: str) -> None:
     """Show one story paragraph. On localhost, Edit underneath opens that paragraph only."""
-    saved = load_story().get(key, "")
-    if saved.strip().lower() in {"delete", "deleted"}:
-        _story_previous(key, default)
+    if story_removed(key):
         return
     state_key = f"story_edit_{key}"
     editing = personal_copy() and st.session_state.get("story_editing") == key

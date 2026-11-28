@@ -312,7 +312,7 @@ def club_rest_figure(club: pandas.DataFrame, league: pandas.DataFrame) -> go.Fig
     return figure
 
 
-def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = True) -> go.Figure:
+def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = True, *, baseline: bool = True) -> go.Figure:
     frame = gaps.sort_values(["ts_gap", "team"], ascending=[not worst, True])
     figure = go.Figure(
         go.Bar(
@@ -328,7 +328,8 @@ def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = Tru
             ),
         )
     )
-    figure.add_vline(x=league_gap, line_dash="dash", line_color=GOLD, line_width=2)
+    if baseline:
+        figure.add_vline(x=league_gap, line_dash="dash", line_color=GOLD, line_width=2)
     figure.update_layout(
         **chart_layout(max(420, 36 * len(frame) + 70)),
         yaxis=dict(
@@ -341,7 +342,11 @@ def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = Tru
         xaxis=axis(),
         showlegend=False,
     )
-    figure.update_xaxes(tickformat="+.1%")
+    if baseline:
+        figure.update_xaxes(tickformat="+.1%")
+    else:
+        high = float(frame["ts_gap"].max())
+        figure.update_xaxes(tickformat="+.1%", range=[0, high * 1.12 if high else 0.01])
     return figure
 
 
@@ -518,11 +523,15 @@ def hot_cold_switch(
     caption: str,
 ) -> None:
     """Both charts are already in the page. The switch only shows one of them."""
+    from app import story_removed
+
     _switch_button(switch_id)
-    with st.container(key=f"face-{face}-cold"):
-        claim(cold_claim, key=cold_key)
-    with st.container(key=f"face-{face}-warm"):
-        claim(hot_claim, key=hot_key)
+    if not story_removed(cold_key):
+        with st.container(key=f"face-{face}-cold"):
+            claim(cold_claim, key=cold_key)
+    if not story_removed(hot_key):
+        with st.container(key=f"face-{face}-warm"):
+            claim(hot_claim, key=hot_key)
     chart_height = int(cold_fig.layout.height or 420)
     deck_height = chart_height + 90
     frame_height = deck_height + 96
@@ -1108,10 +1117,11 @@ def nba_page() -> None:
         cold_title="Where the drop is widest",
         hot_title="Where the second night shoots better",
         cold_fig=club_gap_figure(cold_clubs, league_gap, worst=True),
-        hot_fig=club_gap_figure(hot_clubs, league_gap, worst=False),
+        hot_fig=club_gap_figure(hot_clubs, league_gap, worst=False, baseline=False),
         caption=(
             f"Ice cold is the {ENDS} widest drops. Hot is the {ENDS} widest gains. "
-            f"Back-to-back true shooting minus the other games. The gold line is the league gap, {league_gap * 100:.1f} points. "
+            f"Back-to-back true shooting minus the other games. "
+            f"The gold line on the cold chart is the league gap, {league_gap * 100:.1f} points. "
             "Red is a larger drop than the league."
         ),
     )
@@ -1213,11 +1223,4 @@ def nba_page() -> None:
             ),
         )
 
-    section("The count")
-    rest_table(rest)
     face_bridge()
-    st.caption(
-        "Regular season, from the team game log. True shooting, win rate, and the free-throw and turnover shares "
-        "in the text are points on a 100-point scale. Possessions are field-goal attempts, 0.44 free throws, "
-        "minus offensive rebounds, plus turnovers."
-    )
