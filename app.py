@@ -38,6 +38,7 @@ from analysis import (
 )
 from nba_page import nba_page
 from contact import contact_page
+from energy import energy_page
 from penalties import (
     TEAM_NAMES,
     Filters,
@@ -3676,7 +3677,17 @@ CATALOG = [
             }
         ],
     },
-    {"name": "Energy", "projects": []},
+    {
+        "name": "Energy",
+        "projects": [
+            {
+                "title": "Which states are actually through it?",
+                "dek": "Renewable share, coal, and the energy an economy uses, for every state from 2005 to 2024.",
+                "url_path": "energy-states",
+                "render": energy_page,
+            }
+        ],
+    },
 ]
 
 

@@ -1,6 +1,6 @@
 # Analytics
 
-The app opens on a subject index: baseball, basketball, football, and energy. Open a subject to see the projects inside it. Baseball holds a draft of the expected-contact model, fit on one season of balls in play and scored on the next. Basketball asks whether a back-to-back costs a team its shot, then follows that question into a few clubs and a few players. Football holds the penalties page, which walks regular-season flags from 1999 through the season still being played.
+The app opens on a subject index: baseball, basketball, football, and energy. Open a subject to see the projects inside it. Baseball holds a draft of the expected-contact model, fit on one season of balls in play and scored on the next. Basketball asks whether a back-to-back costs a team its shot, then follows that question into a few clubs and a few players. Football holds the penalties page, which walks regular-season flags from 1999 through the season still being played. Energy asks which states are actually through the transition, and walks the renewable share against how much energy the economy uses.
 
 ## Open it
 
@@ -66,6 +66,18 @@ One season, or a fresh pull of the current season:
 ```
 
 The page is at http://localhost:8501/nba-logs. The league charts use every club. The picker at the bottom sets one club beside that line.
+
+## Energy
+
+The energy page asks which states are actually through the transition. A renewable ranking and a low-carbon ranking name different states. South Dakota and Iowa lead the renewable share, and a lot of that share is biofuel plus wind. Washington is high because of hydro that was already there in 2005. California is light on energy per person and ninth on the renewable share.
+
+The file is the Energy Information Administration's State Energy Data System, final 2024, released June 26, 2026. A share is that fuel divided by the coal, natural gas, petroleum, nuclear, and renewable fuel burned in the state. Four measurements go into the picture: renewable share, coal share, energy per person, and energy per dollar of real GDP. Each is scaled by its own spread. A principal component fit then collapses them. One combination is the weight of the economy. The other is mostly the renewable share. The page draws the renewable share itself on the vertical axis, so a heavy state with almost no renewable fuel stays at the bottom.
+
+The page is at http://localhost:8501/energy-states. The three source files sit in `data/energy`. To pull them again:
+
+```
+.\.venv\Scripts\python.exe cache_energy.py
+```
 
 ## Tables
 
