@@ -436,78 +436,6 @@ def _figure_spec(figure: go.Figure) -> str:
     return json.dumps(payload).replace("<", "\\u003c")
 
 
-def _switch_button(switch_id: str) -> None:
-    page = f"""
-    <!doctype html>
-    <html>
-    <head>
-      <meta charset="utf-8" />
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@700&display=swap" />
-      <style>
-        html, body {{ margin: 0; background: #17191e; }}
-        .switch {{
-          display: flex; align-items: flex-end; justify-content: center; gap: 16px;
-          width: 100%; margin: 0; padding: 2px 0 0; border: 0; background: transparent; cursor: pointer;
-        }}
-        .end {{
-          display: flex; flex-direction: column; align-items: center; gap: 2px; width: 78px;
-          opacity: 0.42; filter: grayscale(0.35); transition: opacity 140ms ease, filter 140ms ease;
-        }}
-        .end span {{
-          font-family: Barlow, sans-serif; font-size: 11px; font-weight: 700;
-          letter-spacing: 0.14em; text-transform: uppercase; color: #d9d3c5;
-        }}
-        .end svg {{ width: 64px; height: 72px; display: block; }}
-        .track {{
-          position: relative; width: 96px; height: 42px; margin-bottom: 16px; border-radius: 999px;
-          background: #1a2833; border: 1px solid #8eb8c4; transition: background 140ms ease, border-color 140ms ease;
-        }}
-        .knob {{
-          position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%;
-          background: #f3efe4; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); transform: translateX(54px);
-          transition: transform 140ms ease, background 140ms ease;
-        }}
-        .switch.is-hot .knob {{ transform: translateX(0); background: #ffe7c2; }}
-        .switch.is-hot .track {{ background: #3a2218; border-color: #d6453d; }}
-        .switch.is-hot .end.hot, .switch:not(.is-hot) .end.cold {{ opacity: 1; filter: none; }}
-        .switch.is-hot .end.hot svg {{ filter: drop-shadow(0 0 8px rgba(240, 120, 40, 0.9)); }}
-        .switch:not(.is-hot) .end.cold svg {{ filter: drop-shadow(0 0 8px rgba(150, 210, 235, 0.95)); }}
-      </style>
-    </head>
-    <body>
-      <button type="button" class="switch" id="switch" aria-pressed="false">
-        <span class="end hot">{FLAME}<span>Hot</span></span>
-        <span class="track" aria-hidden="true"><span class="knob"></span></span>
-        <span class="end cold">{ICE}<span>Ice cold</span></span>
-      </button>
-      <script>
-        const key = {json.dumps(switch_id)};
-        const button = document.getElementById("switch");
-        function paint(hot) {{
-          button.classList.toggle("is-hot", hot);
-          button.setAttribute("aria-pressed", hot ? "true" : "false");
-          button.setAttribute("aria-label", hot ? "Showing hot. Switch to ice cold." : "Showing ice cold. Switch to hot.");
-        }}
-        function publish(hot) {{
-          try {{ sessionStorage.setItem(key, hot ? "1" : "0"); }} catch (error) {{}}
-          window.parent.postMessage({{type: "nba-hot", id: key, hot: hot}}, "*");
-        }}
-        button.addEventListener("click", () => {{
-          const next = !button.classList.contains("is-hot");
-          paint(next);
-          publish(next);
-        }});
-        let hot = false;
-        try {{ hot = sessionStorage.getItem(key) === "1"; }} catch (error) {{}}
-        paint(hot);
-        publish(hot);
-      </script>
-    </body>
-    </html>
-    """
-    components.html(page, height=128, scrolling=False)
-
-
 def hot_cold_switch(
     *,
     switch_id: str,
@@ -525,7 +453,6 @@ def hot_cold_switch(
     """Both charts are already in the page. The switch only shows one of them."""
     from app import story_removed
 
-    _switch_button(switch_id)
     if not story_removed(cold_key):
         with st.container(key=f"face-{face}-cold"):
             claim(cold_claim, key=cold_key)
@@ -533,8 +460,8 @@ def hot_cold_switch(
         with st.container(key=f"face-{face}-warm"):
             claim(hot_claim, key=hot_key)
     chart_height = int(cold_fig.layout.height or 420)
-    deck_height = chart_height + 90
-    frame_height = deck_height + 96
+    plot_height = chart_height + 48
+    frame_height = plot_height + 176
     page = f"""
     <!doctype html>
     <html>
@@ -549,14 +476,21 @@ def hot_cold_switch(
           color: #f3efe4;
           font-family: Barlow, sans-serif;
         }}
+        .head {{
+          position: relative;
+          height: 72px;
+          margin: 0 0 6px;
+        }}
         .switch {{
+          position: absolute;
+          top: 0;
+          right: 0;
+          z-index: 2;
           display: flex;
           align-items: flex-end;
-          justify-content: center;
-          gap: 16px;
-          width: 100%;
-          margin: 0 0 8px;
-          padding: 2px 0 0;
+          gap: 8px;
+          margin: 0;
+          padding: 0;
           border: 0;
           background: transparent;
           color: inherit;
@@ -566,25 +500,25 @@ def hot_cold_switch(
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 2px;
-          width: 78px;
+          gap: 1px;
+          width: 46px;
           opacity: 0.42;
           filter: grayscale(0.35);
           transition: opacity 140ms ease, filter 140ms ease;
         }}
         .end span {{
-          font-size: 11px;
+          font-size: 9px;
           font-weight: 700;
-          letter-spacing: 0.14em;
+          letter-spacing: 0.12em;
           text-transform: uppercase;
           color: #d9d3c5;
         }}
-        .end svg {{ width: 64px; height: 72px; display: block; }}
+        .end svg {{ width: 32px; height: 36px; display: block; }}
         .track {{
           position: relative;
-          width: 96px;
-          height: 42px;
-          margin-bottom: 16px;
+          width: 58px;
+          height: 22px;
+          margin-bottom: 10px;
           border-radius: 999px;
           background: #1a2833;
           border: 1px solid #8eb8c4;
@@ -592,14 +526,14 @@ def hot_cold_switch(
         }}
         .knob {{
           position: absolute;
-          top: 4px;
-          left: 4px;
-          width: 32px;
-          height: 32px;
+          top: 2px;
+          left: 2px;
+          width: 16px;
+          height: 16px;
           border-radius: 50%;
           background: #f3efe4;
-          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-          transform: translateX(54px);
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+          transform: translateX(36px);
           transition: transform 140ms ease, background 140ms ease;
         }}
         .switch.is-hot .knob {{
@@ -615,9 +549,9 @@ def hot_cold_switch(
           opacity: 1;
           filter: none;
         }}
-        .switch.is-hot .end.hot svg {{ filter: drop-shadow(0 0 8px rgba(240, 120, 40, 0.9)); }}
-        .switch:not(.is-hot) .end.cold svg {{ filter: drop-shadow(0 0 8px rgba(150, 210, 235, 0.95)); }}
-        .deck {{ position: relative; height: {deck_height}px; }}
+        .switch.is-hot .end.hot svg {{ filter: drop-shadow(0 0 6px rgba(240, 120, 40, 0.9)); }}
+        .switch:not(.is-hot) .end.cold svg {{ filter: drop-shadow(0 0 6px rgba(150, 210, 235, 0.95)); }}
+        .deck {{ position: relative; height: {plot_height}px; }}
         .face {{
           position: absolute;
           inset: 0;
@@ -636,14 +570,22 @@ def hot_cold_switch(
           text-align: center;
         }}
         .chart-title {{
-          margin: 10px auto 8px;
+          position: absolute;
+          left: 0;
+          right: 184px;
+          top: 50%;
+          margin: 0;
+          transform: translateY(-50%);
           color: #f3efe4;
           font-family: Fraunces, serif;
           font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+          line-height: 1.15;
           text-align: center;
+          visibility: hidden;
         }}
+        .chart-title.on {{ visibility: visible; }}
         .plot {{
-          height: {chart_height}px;
+          height: {plot_height}px;
           background: #21242b;
           border: 1px solid #3a4150;
           border-radius: 12px;
@@ -660,13 +602,20 @@ def hot_cold_switch(
       </style>
     </head>
     <body>
+      <div class="head">
+        <p class="chart-title on" id="cold-title">{html.escape(cold_title)}</p>
+        <p class="chart-title" id="hot-title">{html.escape(hot_title)}</p>
+        <button type="button" class="switch" id="switch" aria-pressed="false">
+          <span class="end hot">{FLAME}<span>Hot</span></span>
+          <span class="track" aria-hidden="true"><span class="knob"></span></span>
+          <span class="end cold">{ICE}<span>Ice cold</span></span>
+        </button>
+      </div>
       <div class="deck">
         <div class="face on" id="cold-face">
-          <p class="chart-title">{html.escape(cold_title)}</p>
           <div class="plot" id="cold-plot"></div>
         </div>
         <div class="face" id="hot-face">
-          <p class="chart-title">{html.escape(hot_title)}</p>
           <div class="plot" id="hot-plot"></div>
         </div>
       </div>
@@ -675,24 +624,46 @@ def hot_cold_switch(
         const coldSpec = { _figure_spec(cold_fig) };
         const hotSpec = { _figure_spec(hot_fig) };
         function fit(spec) {{
-          spec.layout.margin = Object.assign({{}}, spec.layout.margin, {{l: 188, r: 28, t: 24, b: 12}});
+          spec.layout.height = {plot_height};
+          spec.layout.margin = Object.assign({{}}, spec.layout.margin, {{l: 188, r: 28, t: 18, b: 52}});
           if (spec.layout.yaxis) spec.layout.yaxis.automargin = true;
+          if (spec.layout.xaxis) spec.layout.xaxis.automargin = true;
           return spec;
         }}
         fit(coldSpec);
         fit(hotSpec);
         const config = {{displayModeBar: false, scrollZoom: false, doubleClick: false, responsive: true}};
         const key = {json.dumps(switch_id)};
+        const button = document.getElementById("switch");
         const coldFace = document.getElementById("cold-face");
         const hotFace = document.getElementById("hot-face");
+        const coldTitle = document.getElementById("cold-title");
+        const hotTitle = document.getElementById("hot-title");
+        function paint(hot) {{
+          button.classList.toggle("is-hot", hot);
+          button.setAttribute("aria-pressed", hot ? "true" : "false");
+          button.setAttribute("aria-label", hot ? "Showing hot. Switch to ice cold." : "Showing ice cold. Switch to hot.");
+        }}
         function apply(hot) {{
+          paint(hot);
           coldFace.classList.toggle("on", !hot);
           hotFace.classList.toggle("on", hot);
+          coldTitle.classList.toggle("on", !hot);
+          hotTitle.classList.toggle("on", hot);
           const plotId = hot ? "hot-plot" : "cold-plot";
           requestAnimationFrame(() => {{
             try {{ Plotly.Plots.resize(plotId); }} catch (error) {{}}
           }});
         }}
+        function publish(hot) {{
+          try {{ sessionStorage.setItem(key, hot ? "1" : "0"); }} catch (error) {{}}
+          window.parent.postMessage({{type: "nba-hot", id: key, hot: hot}}, "*");
+        }}
+        button.addEventListener("click", () => {{
+          const next = !button.classList.contains("is-hot");
+          apply(next);
+          publish(next);
+        }});
         window.addEventListener("message", (event) => {{
           const data = event.data || {{}};
           if (data.type !== "nba-hot" || data.id !== key) return;
@@ -1114,8 +1085,8 @@ def nba_page() -> None:
             f"{signed_points(hot_club['rest_margin'])} to {signed_points(hot_club['b2b_margin'])}, and the win rate moved from "
             f"{rate(hot_club['rest_win'])} to {rate(hot_club['b2b_win'])}."
         ),
-        cold_title="Where the drop is widest",
-        hot_title="Where the second night shoots better",
+        cold_title="Straight out of the freezer",
+        hot_title="The heater's still on",
         cold_fig=club_gap_figure(cold_clubs, league_gap, worst=True),
         hot_fig=club_gap_figure(hot_clubs, league_gap, worst=False, baseline=False),
         caption=(
@@ -1212,8 +1183,8 @@ def nba_page() -> None:
                 f"after playing the day before, and {rate(hot_player['rest_ts'])} on {count(int(hot_player['rest_n']))} games "
                 f"with a day off. The minutes were {points(hot_player['b2b_min'])} and {points(hot_player['rest_min'])}."
             ),
-            cold_title="Widest drops on a second night",
-            hot_title="Widest gains on a second night",
+            cold_title="Wrong kind of ice in their veins",
+            hot_title="Heat Check",
             cold_fig=cast_figure(cold_players, worst=True),
             hot_fig=cast_figure(hot_players, worst=False),
             caption=(
