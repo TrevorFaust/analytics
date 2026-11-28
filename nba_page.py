@@ -337,16 +337,19 @@ def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = Tru
             categoryarray=frame["name"].tolist(),
             showgrid=False,
             tickfont=dict(color=CREAM, size=13),
+            ticklabelstandoff=18,
             title=None,
         ),
         xaxis=axis(),
         showlegend=False,
     )
+    gap_title = dict(text="True shooting gap", font=dict(color=CREAM, size=13), standoff=10)
     if baseline:
-        figure.update_xaxes(tickformat="+.1%")
+        figure.update_xaxes(tickformat="+.1%", title=gap_title)
     else:
-        high = float(frame["ts_gap"].max())
-        figure.update_xaxes(tickformat="+.1%", range=[0, high * 1.12 if high else 0.01])
+        high = max(float(frame["ts_gap"].max()), 0.01)
+        pad = max(high * 0.22, 0.004)
+        figure.update_xaxes(tickformat="+.1%", range=[-pad, high + pad], title=gap_title)
     return figure
 
 
@@ -382,6 +385,9 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
         )
     )
     values = pandas.concat([ordered["b2b_ts"], ordered["rest_ts"]])
+    floor = float(values.min()) - 0.012
+    gap = max((float(values.max()) - floor) * 0.22, 0.035)
+    figure.update_traces(base=floor)
     figure.update_layout(
         **chart_layout(max(420, 64 * len(ordered) + 40)),
         yaxis=dict(
@@ -389,11 +395,16 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
             categoryarray=ordered["name"].tolist(),
             showgrid=False,
             tickfont=dict(color=CREAM, size=14),
+            ticklabelstandoff=18,
             title=None,
         ),
         xaxis=axis(),
     )
-    figure.update_xaxes(tickformat=".0%", range=[float(values.min()) - 0.025, float(values.max()) + 0.04])
+    figure.update_xaxes(
+        tickformat=".0%",
+        range=[floor - gap, float(values.max()) + 0.04],
+        title=dict(text="True shooting", font=dict(color=CREAM, size=13), standoff=10),
+    )
     return figure
 
 
@@ -449,6 +460,7 @@ def hot_cold_switch(
     cold_fig: go.Figure,
     hot_fig: go.Figure,
     caption: str,
+    caption_key: str,
 ) -> None:
     """Both charts are already in the page. The switch only shows one of them."""
     from app import story_removed
@@ -460,8 +472,8 @@ def hot_cold_switch(
         with st.container(key=f"face-{face}-warm"):
             claim(hot_claim, key=hot_key)
     chart_height = int(cold_fig.layout.height or 420)
-    plot_height = chart_height + 48
-    frame_height = plot_height + 176
+    plot_height = chart_height + 72
+    frame_height = plot_height + 132
     page = f"""
     <!doctype html>
     <html>
@@ -478,8 +490,8 @@ def hot_cold_switch(
         }}
         .head {{
           position: relative;
-          height: 72px;
-          margin: 0 0 6px;
+          height: 108px;
+          margin: 0 0 8px;
         }}
         .switch {{
           position: absolute;
@@ -572,10 +584,9 @@ def hot_cold_switch(
         .chart-title {{
           position: absolute;
           left: 0;
-          right: 184px;
-          top: 50%;
+          right: 0;
+          bottom: 0;
           margin: 0;
-          transform: translateY(-50%);
           color: #f3efe4;
           font-family: Fraunces, serif;
           font-size: clamp(1.15rem, 1.8vw, 1.45rem);
@@ -619,14 +630,16 @@ def hot_cold_switch(
           <div class="plot" id="hot-plot"></div>
         </div>
       </div>
-      <p class="caption">{html.escape(caption)}</p>
       <script>
         const coldSpec = { _figure_spec(cold_fig) };
         const hotSpec = { _figure_spec(hot_fig) };
         function fit(spec) {{
           spec.layout.height = {plot_height};
-          spec.layout.margin = Object.assign({{}}, spec.layout.margin, {{l: 188, r: 28, t: 18, b: 52}});
-          if (spec.layout.yaxis) spec.layout.yaxis.automargin = true;
+          spec.layout.margin = Object.assign({{}}, spec.layout.margin, {{l: 188, r: 28, t: 18, b: 72}});
+          if (spec.layout.yaxis) {{
+            spec.layout.yaxis.automargin = true;
+            spec.layout.yaxis.ticklabelstandoff = 18;
+          }}
           if (spec.layout.xaxis) spec.layout.xaxis.automargin = true;
           return spec;
         }}
@@ -682,6 +695,7 @@ def hot_cold_switch(
     </html>
     """
     components.html(page, height=frame_height, scrolling=False)
+    walk(caption, key=caption_key)
 
 
 def rest_table(table: pandas.DataFrame) -> None:
@@ -1095,6 +1109,7 @@ def nba_page() -> None:
             f"The gold line on the cold chart is the league gap, {league_gap * 100:.1f} points. "
             "Red is a larger drop than the league."
         ),
+        caption_key="nba_clubs_caption",
     )
     walk(
         f"Win rate and true shooting land on different clubs. "
@@ -1114,48 +1129,6 @@ def nba_page() -> None:
         f"Across the league, {rate(league_road)} of back-to-backs are on the road and {rate(league_fresh)} face a rested opponent.",
         key="nba_slate",
     )
-
-    with st.expander("Look up one club"):
-        club_names = gaps.sort_values("name")
-        default_club = worst_shot["name"]
-        choice = st.selectbox(
-            "Club",
-            club_names["name"].tolist(),
-            index=int(club_names["name"].tolist().index(default_club)) if default_club in set(club_names["name"]) else 0,
-        )
-        season_choice = st.selectbox("Season for this club", ["All seasons", *list(reversed(seasons))])
-        club_games = played.loc[played["TEAM_NAME"].eq(choice)].copy()
-        if season_choice != "All seasons":
-            club_games = club_games.loc[club_games["SEASON"].eq(season_choice)]
-        club_rest = nba.summarize_labels(club_games, "REST_LABEL", nba.REST_ORDER)
-        league_for_club = rest if season_choice == "All seasons" else nba.summarize_labels(
-            played.loc[played["SEASON"].eq(season_choice)], "REST_LABEL", nba.REST_ORDER
-        )
-        if club_rest.empty:
-            st.caption("No games for that club in this season.")
-        else:
-            club_second = club_rest.loc[club_rest["label"].eq("Back-to-back")]
-            club_one = club_rest.loc[club_rest["label"].eq("1 day off")]
-            if not club_second.empty and not club_one.empty:
-                claim(
-                    f"{choice} won {rate(club_second.iloc[0]['win_pct'])} of {count(int(club_second.iloc[0]['games']))} back-to-backs "
-                    f"and {rate(club_one.iloc[0]['win_pct'])} of {count(int(club_one.iloc[0]['games']))} games with one day off. "
-                    f"They shot {rate(club_second.iloc[0]['ts'])} and {rate(club_one.iloc[0]['ts'])}.",
-                    key="nba_one_club",
-                )
-            chart_heading(choice)
-            st.plotly_chart(club_rest_figure(club_rest, league_for_club), width="stretch", config=CHART)
-            st.caption("True shooting for this club against the league in the same window. The axis is tightened.")
-            club_home = nba.pooled(club_games.loc[club_games["SITE"].eq("Home")])
-            club_away = nba.pooled(club_games.loc[club_games["SITE"].eq("Away")])
-            if club_home and club_away and club_home.get("ts") is not None and club_away.get("ts") is not None:
-                walk(
-                    f"At home, {choice} shot {rate(club_home['ts'])}, won {rate(club_home['win_pct'])}, "
-                    f"and finished {signed_points(club_home['margin'])} points over {count(int(club_home['games']))} games. "
-                    f"On the road, {rate(club_away['ts'])}, {rate(club_away['win_pct'])}, "
-                    f"and {signed_points(club_away['margin'])} points over {count(int(club_away['games']))} games.",
-                    key="nba_one_club_site",
-                )
 
     section("The players")
     if cases.empty:
@@ -1192,6 +1165,17 @@ def nba_page() -> None:
                 "Red is a night after he played. Gold is a day between his games. "
                 "A player needs 30 second nights and 50 games with one day off."
             ),
+            caption_key="nba_players_caption",
+        )
+        walk(
+            f"Red is true shooting on a night after he played. Gold is true shooting with a day between his games. "
+            f"{cold_player['name']} is the widest drop, {rate(cold_player['b2b_ts'])} on {count(int(cold_player['b2b_n']))} second nights "
+            f"and {rate(cold_player['rest_ts'])} on {count(int(cold_player['rest_n']))} games with a day off. "
+            f"{hot_player['name']} is the widest gain, {rate(hot_player['b2b_ts'])} on {count(int(hot_player['b2b_n']))} second nights "
+            f"and {rate(hot_player['rest_ts'])} on {count(int(hot_player['rest_n']))} games with a day off. "
+            f"The minutes were {points(cold_player['b2b_min'])} and {points(cold_player['rest_min'])} for {cold_player['name']}, "
+            f"and {points(hot_player['b2b_min'])} and {points(hot_player['rest_min'])} for {hot_player['name']}.",
+            key="nba_players_read",
         )
 
     face_bridge()
