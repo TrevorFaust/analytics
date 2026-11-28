@@ -596,6 +596,39 @@ button:focus-visible {
   text-align: center;
 }
 footer {visibility: hidden;}
+.energy-board {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.4rem 0 1.2rem;
+  font-family: "Barlow", sans-serif;
+  font-size: 0.92rem;
+}
+.energy-board th {
+  text-align: right;
+  color: #d9d3c5;
+  font-weight: 600;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.55rem 0.4rem;
+  border-bottom: 1px solid #3a4150;
+}
+.energy-board td {
+  text-align: right;
+  color: #f3efe4;
+  padding: 0.42rem 0.4rem;
+  border-bottom: 1px solid #3a4150;
+}
+.energy-board th:first-child,
+.energy-board td:first-child {
+  text-align: left;
+}
+.energy-board tr.median td {
+  color: #e6b325;
+}
+.energy-wrap {
+  overflow-x: auto;
+}
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
@@ -3681,8 +3714,8 @@ CATALOG = [
         "name": "Energy",
         "projects": [
             {
-                "title": "Which states are actually through it?",
-                "dek": "Renewable share, coal, and the energy an economy uses, for every state from 2005 to 2024.",
+                "title": "Have the green states switched?",
+                "dek": "Whether a renewable ranking means a state has dropped coal, oil, and natural gas.",
                 "url_path": "energy-states",
                 "render": energy_page,
             }

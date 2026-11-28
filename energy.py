@@ -1,4 +1,4 @@
-"""Which states are actually through the energy transition?
+"""Have the green states switched off coal, oil, and natural gas?
 
 Four measurements for each state, from the Energy Information Administration's
 2024 state energy accounts. A principal component fit collapses them into two
@@ -36,7 +36,9 @@ FEATURE_LABELS = {
     "dollar": "Energy per dollar",
 }
 
+TITLE = "Have the green states switched?"
 LINE_CAST = ("IA", "SD", "KS", "OK", "TX", "CA", "WA")
+BOARD = ("SD", "IA", "ME", "WA", "CA", "NY", "TX", "WY", "ND", "AK")
 PATH_CAST = ("SD", "IA", "KS", "OK", "WA", "OR", "ME", "CA", "NY", "TX", "WY", "ND", "AK")
 LINE_COLORS = {
     "IA": "#e6b325",
@@ -664,6 +666,12 @@ def _pile_kind(row: pandas.Series) -> str:
     return "biomass"
 
 
+def _fossil(row: pandas.Series) -> float:
+    if "fossil" in row.index:
+        return float(row["fossil"])
+    return float(row["coal"] + row["gas"] + row["oil"])
+
+
 def ranking_copy(study: Study) -> str:
     states = study.states
     top = states.nlargest(5, "re")
@@ -671,16 +679,21 @@ def ranking_copy(study: Study) -> str:
     california = _row(states, "CA")
     rank = int((states["re"] > california["re"]).sum()) + 1
     rank_label = _ordinal(rank)
-    leaders = []
-    for _, row in top.iterrows():
-        leaders.append(f"{row['name']} at {_share(row['re'])}")
+    median = float(states["re"].median())
+    dakota = _row(states, "SD")
+    leaders = [f"{row['name']} at {_share(row['re'])}" for _, row in top.iterrows()]
     trailers = [f"{row['name']} at {_share(row['re'])}" for _, row in bottom.iterrows()]
     return (
-        f"The top of the 2024 list is {leaders[0]}. "
-        f"Then {leaders[1]}, {leaders[2]}, {leaders[3]}, and {leaders[4]}. "
-        f"California is the name that usually stands in for this list. "
-        f"It sits at {_share(california['re'])}, {rank_label} of 50. "
-        f"The bottom is {_join(trailers)}."
+        f"The bar is the renewable share in {LATEST}. The dotted line is the median state, at {_share(median)}. "
+        "Half the states sit under it. "
+        f"The long bars are {leaders[0]}, then {leaders[1]}, {leaders[2]}, {leaders[3]}, and {leaders[4]}. "
+        "If green means the top of this list, those five are the green states. "
+        f"California is the other way the word gets used. It sits at {_share(california['re'])}, {rank_label} of 50, "
+        "on the long side of the median and well short of South Dakota. "
+        f"The short end is {_join(trailers)}. "
+        f"South Dakota's renewable share is {_share(dakota['re'])}, "
+        f"so {_share(_fossil(dakota))} of its fuel is still coal, oil, and natural gas. "
+        "The next chart splits the long bars into what that renewable share actually is."
     )
 
 
@@ -694,16 +707,19 @@ def piles_copy(study: Study) -> str:
     iowa_then = _row(earlier, "IA")
     washington_then = _row(earlier, "WA")
     return (
-        f"South Dakota's {_share(south_dakota['re'])} is three different piles. "
-        f"Biomass is {_share(south_dakota['bio'])}, wind and solar are {_share(south_dakota['ws'])}, "
-        f"and hydro is {_share(south_dakota['hydro'])}. "
-        f"Almost all of that biomass is {_pile_kind(south_dakota)}. "
-        f"Iowa is the same shape: {_share(iowa['bio'])} {_pile_kind(iowa)} and {_share(iowa['ws'])} wind and solar. "
-        f"Maine's renewable fuel is {_share(maine['bio'])} {_pile_kind(maine)}, with wind and solar at {_share(maine['ws'])}. "
-        f"Washington is the other kind of bar. Hydro is {_share(washington['hydro'])} and wind and solar are {_share(washington['ws'])}. "
-        f"In {EARLIER} that hydro share was {_share(washington_then['hydro'])}, and wind and solar were {_share(washington_then['ws'])}. "
-        f"Iowa's wind and solar in {EARLIER} were {_share(iowa_then['ws'])}. "
-        f"The dams were already standing. The turbines were not."
+        "Teal is hydro. Gold is wind and solar. Orange is biomass: biofuel, plus wood and waste. "
+        f"South Dakota's {_share(south_dakota['re'])} splits into {_share(south_dakota['bio'])} biomass, "
+        f"{_share(south_dakota['ws'])} wind and solar, and {_share(south_dakota['hydro'])} hydro. "
+        f"Almost all of that biomass is {_pile_kind(south_dakota)}, the ethanol in the fuel supply. "
+        f"Iowa is the same shape, {_share(iowa['bio'])} {_pile_kind(iowa)} and {_share(iowa['ws'])} wind and solar. "
+        f"Maine's renewable fuel is {_share(maine['bio'])} {_pile_kind(maine)}, "
+        f"with wind and solar at {_share(maine['ws'])}. "
+        f"Washington is the teal bar: {_share(washington['hydro'])} hydro and {_share(washington['ws'])} wind and solar. "
+        f"In {EARLIER}, Washington's hydro share was already {_share(washington_then['hydro'])}, "
+        f"and its wind and solar were {_share(washington_then['ws'])}. "
+        f"Iowa's wind and solar that year were {_share(iowa_then['ws'])}. "
+        "Those dams were already in the 2005 numbers. The turbines show up in the years after. "
+        "Four states at the top of one list, and the bar is a different fuel in each of them."
     )
 
 
@@ -716,13 +732,16 @@ def growth_copy(study: Study) -> str:
     texas_now = float(yearly.loc[yearly["code"].eq("TX") & yearly["year"].eq(LATEST), "ws"].iloc[0])
     washington_now = float(yearly.loc[yearly["code"].eq("WA") & yearly["year"].eq(LATEST), "ws"].iloc[0])
     return (
-        f"Every line on this chart starts near the floor. In {EARLIER}, wind and solar were under 1% of the fuel in all seven of these states. "
-        f"Iowa goes from {_share(iowa_then)} to {_share(iowa_now)}. "
-        f"South Dakota finishes at {_share(dakota_now)}, Kansas at {_share(kansas_now)}. "
-        f"Texas is the state people name for wind, and it finishes at {_share(texas_now)} of all the fuel it burns. "
-        f"Wind and solar make electricity, and electricity is only part of the fuel. "
-        f"Washington's line ends at {_share(washington_now)}. "
-        f"The dam does not appear on this chart, and the dam is still most of Washington's renewable fuel."
+        "These lines are only the gold piece from the last chart, wind and solar, from 2005 to 2024. Hydro is off on purpose. "
+        f"Every line starts on the floor. In {EARLIER} the share was under 1% in all seven of these states. "
+        f"Iowa rises from {_share(iowa_then)} to {_share(iowa_now)}. "
+        f"South Dakota finishes at {_share(dakota_now)} and Kansas at {_share(kansas_now)}. "
+        "That climb is the new build, and it is about a tenth of the fuel. "
+        f"Texas is the state people point to for wind. Its line ends at {_share(texas_now)}. "
+        "Wind and solar make electricity, and electricity is one part of the coal, gas, oil, and renewable fuel in the denominator. "
+        f"Washington ends at {_share(washington_now)}. "
+        "The dam that carries Washington's renewable share is off this chart. "
+        "Petroleum in a typical state is more than a third of the fuel. These lines level off around a tenth."
     )
 
 
@@ -733,12 +752,17 @@ def petroleum_copy(study: Study) -> str:
     california = _row(states, "CA")
     hawaii = _row(states, "HI")
     dakota = _row(states, "SD")
+    re_median = float(states["re"].median())
     return (
-        f"A typical state still burns {_share(oil_median)} of its fuel as petroleum and {_share(gas_median)} as natural gas. "
-        "The dotted lines cross at the median state. "
-        f"South Dakota leads the renewable list at {_share(dakota['re'])} and still burns {_share(dakota['oil'])} petroleum. "
-        f"California's renewable share is {_share(california['re'])} and its petroleum share is {_share(california['oil'])}. "
-        f"Hawaii is the point off by itself, at {_share(hawaii['oil'])} petroleum. The islands run on oil."
+        "Each dot is a state. Right is a higher renewable share. Up is a higher petroleum share. "
+        f"The dotted lines cross at the median, {_share(re_median)} renewable and {_share(oil_median)} petroleum. "
+        f"The cloud sits up around that {_share(oil_median)} line. "
+        f"South Dakota, farthest to the right at {_share(dakota['re'])} renewable, still burns {_share(dakota['oil'])} petroleum. "
+        f"California sits at {_share(california['re'])} renewable and {_share(california['oil'])} petroleum. "
+        "The cars and the trucks are still the largest slice there. "
+        f"Hawaii is the dot by itself at the top, {_share(hawaii['oil'])} petroleum. The islands run their power and their fuel on oil. "
+        f"Natural gas is the other large fossil slice. A typical state burns {_share(gas_median)} of its fuel as gas. "
+        "The renewable share can rise, and the tank stays full."
     )
 
 
@@ -753,26 +777,31 @@ def person_copy(study: Study) -> str:
     heavy = states.nlargest(4, "person")
     heavy_bits = [f"{row['name']} at {_btu(row['person'])}" for _, row in heavy.iterrows()]
     return (
-        "A million Btu is about eight gallons of gasoline. Each bar is every fuel charged to one person over the year. "
-        f"The median state is {_btu(median)}. "
-        f"New York is {_btu(new_york['person'])} and California is {_btu(california['person'])}. "
+        "A million Btu is about eight gallons of gasoline. Each bar is every fuel charged to one person in 2024. "
+        f"The dotted line is the median, {_btu(median)}. "
+        f"New York is {_btu(new_york['person'])} and California is {_btu(california['person'])}, both with the short bars. "
         f"The long bars are {_join(heavy_bits)}. "
-        f"Iowa, second on the renewable list, is at {_btu(iowa['person'])}, over on the heavy side of the median. "
-        f"Per dollar of real GDP the picture changes. The median state uses {dollar_median:.1f} thousand Btu to make a dollar. "
-        f"California uses {california['dollar']:.1f}. Wyoming uses {wyoming['dollar']:.1f}."
+        "A large fuel pile next to a small population. "
+        f"Iowa is second on the renewable list and the bar is {_btu(iowa['person'])}, on the heavy side of the median. "
+        "The green ranking and the light-use ranking pick different states. "
+        f"Per dollar of real GDP, the median state uses {dollar_median:.1f} thousand Btu. "
+        f"California uses {california['dollar']:.1f}. Wyoming uses {wyoming['dollar']:.1f}. "
+        "California's low number is per person. Per dollar of the economy, it sits with the middle of the country."
     )
 
 
 def fit_copy(study: Study) -> str:
     held = study.weight_var + study.renewable_var
     return (
-        "I took four numbers for each state in 2024: the renewable share, the coal share, energy per person, and energy per dollar of real GDP. "
-        "I divided each one by how spread out it is, so a gap in coal and a gap in energy per person can sit on the same ruler. "
-        "Then I asked which of the four move together. "
+        "The charts so far kept two facts apart: which fuel, and how much of it. "
+        "I put four numbers on one ruler for 2024: the renewable share, the coal share, energy per person, and energy per dollar of real GDP. "
+        "Each one is divided by its own spread, so a gap in coal and a gap in energy per person can be compared. "
         f"Two combinations hold {held:.0%} of the differences among the 50 states. "
-        f"The first holds {study.weight_var:.0%}. Energy per person, energy per dollar, and coal all pull the same way. "
-        f"The second holds {study.renewable_var:.0%}. The tall bar is the renewable share. "
-        "A state can be high on one and anywhere on the other."
+        f"Gold is the first, and it holds {study.weight_var:.0%}. Energy per person, energy per dollar, and coal all point the same way. "
+        "A heavy coal state is heavy on all three. "
+        f"Teal is the second, and it holds {study.renewable_var:.0%}. The tall teal bar is the renewable share. "
+        "Coal points the other way, and that bar is short. "
+        "A high renewable share can sit on a heavy economy. The scatter draws the two scores."
     )
 
 
@@ -786,14 +815,18 @@ def map_copy(study: Study) -> str:
     heavy_names = _join([row["name"] for _, row in heavy.iterrows()])
     light_names = _join([row["name"] for _, row in light.iterrows()])
     high_names = _join([f"{row['name']} ({_share(row['re'])} renewable)" for _, row in high.iterrows()])
+    iowa = _row(states, "IA")
     return (
         "The vertical line is a typical state on the weight combination. Right means more energy per person, more energy per dollar, and more coal. "
-        "Up is the renewable share itself. "
-        f"The heavy end is {heavy_names}. "
+        "Up is the renewable share from the first chart, in percent, so the top of this picture is the top of that list. "
+        f"The heavy end is {heavy_names}, far right and low. "
         f"The light end is {light_names}. "
-        f"The top of the chart is {high_names}. "
-        f"Washington is the light end and still high on the chart, at {_share(washington['re'])} renewable and {_btu(washington['person'])} million Btu per person. The renewable part is hydro. "
-        f"California is light too, at {_btu(california['person'])} million Btu per person, and {_ordinal(int((states['re'] > california['re']).sum()) + 1)} on the renewable share, at {_share(california['re'])}."
+        f"Washington is light and still high, at {_share(washington['re'])} renewable and {_btu(washington['person'])} million Btu per person, "
+        "and that height is the hydro from the stacked bars. "
+        f"California is light too, at {_btu(california['person'])} million Btu per person, "
+        f"and {_ordinal(int((states['re'] > california['re']).sum()) + 1)} on the renewable share at {_share(california['re'])}. "
+        f"Iowa is up, at {_share(iowa['re'])}, and to the right of the line: high on the ranking, heavier than a typical state. "
+        f"The high dots are {high_names}."
     )
 
 
@@ -807,16 +840,24 @@ def path_copy(study: Study) -> str:
     wyoming, wyoming_then = _row(states, "WY"), _row(earlier, "WY")
     north_dakota, north_dakota_then = _row(states, "ND"), _row(earlier, "ND")
     return (
-        "The open dot is 2005. The gold dot is 2024. "
+        f"The open dot is {EARLIER}, scored on the {LATEST} weight combination. The gold dot is {LATEST}. "
+        "Up is a rise in the renewable share. Left is a lighter economy. "
         f"South Dakota moves almost straight up, from {_share(dakota_then['re'])} renewable to {_share(dakota['re'])}. "
-        f"Energy per person stays high, {_btu(dakota_then['person'])} then {_btu(dakota['person'])}. "
-        f"Iowa moves up and to the left. The renewable share goes from {_share(iowa_then['re'])} to {_share(iowa['re'])}, "
-        f"coal falls from {_share(iowa_then['coal'])} to {_share(iowa['coal'])}, and energy per person stays near {_btu(iowa['person'])}. "
-        f"Kansas does the same climb, {_share(kansas_then['re'])} to {_share(kansas['re'])}, with coal falling from {_share(kansas_then['coal'])} to {_share(kansas['coal'])}. "
-        f"Washington barely leaves its spot. Renewable goes from {_share(washington_then['re'])} to {_share(washington['re'])}, "
+        f"Energy per person goes from {_btu(dakota_then['person'])} to {_btu(dakota['person'])}. "
+        "The state added biofuel and wind, and the economy stayed heavy. "
+        f"Iowa moves up and to the left. The renewable share goes from {_share(iowa_then['re'])} to {_share(iowa['re'])}. "
+        f"Coal falls from {_share(iowa_then['coal'])} to {_share(iowa['coal'])}. "
+        f"Energy per person stays near {_btu(iowa['person'])}, from {_btu(iowa_then['person'])} in {EARLIER}. "
+        "Coal fell. The amount per person held. "
+        f"Kansas climbs the same way, {_share(kansas_then['re'])} to {_share(kansas['re'])} renewable, "
+        f"coal from {_share(kansas_then['coal'])} to {_share(kansas['coal'])}. "
+        f"Washington barely leaves its spot. The renewable share goes from {_share(washington_then['re'])} to {_share(washington['re'])}, "
         f"and hydro slips from {_share(washington_then['hydro'])} to {_share(washington['hydro'])}. "
+        f"It was already the hydro state in {EARLIER}. "
         f"Wyoming's coal share falls from {_share(wyoming_then['coal'])} to {_share(wyoming['coal'])}, and the dot stays at the heavy end. "
-        f"North Dakota moves right: {_btu(north_dakota_then['person'])} million Btu per person in {EARLIER}, {_btu(north_dakota['person'])} in {LATEST}."
+        f"North Dakota moves right: {_btu(north_dakota_then['person'])} million Btu per person in {EARLIER}, "
+        f"{_btu(north_dakota['person'])} in {LATEST}, with the renewable share only up to {_share(north_dakota['re'])}. "
+        "The new fuel moved states up the chart. The heavy states are still on the right."
     )
 
 
@@ -830,29 +871,95 @@ def carbon_copy(study: Study) -> str:
     low_bits = [f"{row['name']} at {_tons(row['co2'])}" for _, row in low.iterrows()]
     export = wyoming["export"]
     return (
-        "Carbon was left out of the combinations. This chart asks where it landed. "
-        f"The high end is {_join(high_bits)} metric tons per person. "
-        f"The low end is {_join(low_bits)}. "
-        f"Iowa climbed the renewable axis and still sits at {_tons(iowa['co2'])} tons per person. "
-        f"Wyoming burned the coal, and about {_btu(export)} trillion Btu of electricity left the state. "
-        "The consumption total takes that exported power out. The coal and the carbon stay in Wyoming's account. "
-        "The file counts fuel burned inside the state line. It does not follow the kilowatt-hour across the border."
+        "Carbon was left out of the combinations, so this chart can check them. "
+        "Horizontal position is the same weight score. Height is metric tons of CO2 per person from fuel burned in the state. "
+        "If the renewable climb were a switch off fossil fuels, the states at the top of the last chart would sit low here. "
+        f"Iowa is at {_tons(iowa['co2'])} tons. "
+        f"The high end of this chart is the heavy end of the last one: {_join(high_bits)} tons per person. "
+        f"The low end is {_join(low_bits)}, the short bars on the energy-per-person chart. "
+        f"Wyoming sent about {_btu(export)} trillion Btu of electricity across the state line. "
+        "The consumption total takes that exported power out. The coal burned to make it, and the carbon, stay in Wyoming's account. "
+        "The file counts fuel burned inside the state line."
+    )
+
+
+def board_copy(study: Study) -> str:
+    return (
+        "The charts walked one piece at a time. This board puts the states the story kept using onto one row each, for 2024. "
+        "Fossil fuels are coal, oil, and natural gas added together. "
+        "Switched, from the opening, would be a small fossil share and a small carbon number. "
+        "The gold row is the median state."
     )
 
 
 def close_copy(study: Study) -> str:
     states = study.states
-    low = states.nsmallest(3, "co2")
-    high_re = states.nlargest(2, "re")
-    low_names = _join([row["name"] for _, row in low.iterrows()])
-    high_names = _join([row["name"] for _, row in high_re.iterrows()])
+    dakota = _row(states, "SD")
+    iowa = _row(states, "IA")
+    california = _row(states, "CA")
+    new_york = _row(states, "NY")
     washington = _row(states, "WA")
     return (
-        f"The renewable list names {high_names}. "
-        f"The low-carbon list names {low_names}, states that use less energy per person. "
-        f"Washington is the one that is both light and renewable, at {_share(washington['re'])} renewable and {_tons(washington['co2'])} tons of CO2 per person, "
-        f"and the renewable part was already hydro in {EARLIER}. "
-        "The wind on the earlier chart is real. A state can build it and still burn a heavy fuel pile, and a state can use little energy without leading the renewable list."
+        f"South Dakota leads the renewable share at {_share(dakota['re'])} and still burns {_share(_fossil(dakota))} as coal, oil, and gas. "
+        f"Iowa is next on that share, at {_share(iowa['re'])}, with {_share(_fossil(iowa))} fossil and {_tons(iowa['co2'])} tons of CO2 per person. "
+        f"California is at {_share(california['re'])} renewable, {_btu(california['person'])} million Btu per person, and {_tons(california['co2'])} tons. "
+        f"New York is lower on the renewable share, {_share(new_york['re'])}, and light on the same scale: "
+        f"{_btu(new_york['person'])} million Btu and {_tons(new_york['co2'])} tons. "
+        f"Washington is the row that is both lighter than the median and high on renewable share, "
+        f"{_share(washington['re'])} and {_tons(washington['co2'])} tons. That renewable share was already hydro in {EARLIER}. "
+        "The wind got built. On the growth chart it tops out near a tenth of the fuel. "
+        "Fossil fuels are still most of the fuel in every state on this board, South Dakota included. "
+        "A renewable ranking and a finished switch off coal, oil, and gas are two different results."
+    )
+
+
+def breakdown_html(study: Study) -> str:
+    states = study.states
+    rows = [states.loc[code] for code in BOARD]
+    median = pandas.Series(
+        {
+            "name": "Median state",
+            "fossil": (states["coal"] + states["gas"] + states["oil"]).median(),
+            "re": states["re"].median(),
+            "coal": states["coal"].median(),
+            "gas": states["gas"].median(),
+            "oil": states["oil"].median(),
+            "ws": states["ws"].median(),
+            "bio": states["bio"].median(),
+            "hydro": states["hydro"].median(),
+            "person": states["person"].median(),
+            "co2": states["co2"].median(),
+        }
+    )
+    body = []
+    for row in [*rows, median]:
+        kind = "median" if row["name"] == "Median state" else ""
+        cells = (
+            html.escape(str(row["name"])),
+            _share(float(row["re"])),
+            _share(_fossil(row)),
+            _share(float(row["ws"])),
+            _share(float(row["bio"])),
+            _share(float(row["hydro"])),
+            _btu(float(row["person"])),
+            _tons(float(row["co2"])),
+        )
+        tds = "".join(f"<td>{cell}</td>" for cell in cells)
+        body.append(f'<tr class="{kind}">{tds}</tr>')
+    headers = (
+        "State",
+        "Renewable",
+        "Fossil",
+        "Wind and solar",
+        "Biomass",
+        "Hydro",
+        "Million Btu",
+        "Tons CO2",
+    )
+    head = "".join(f"<th>{html.escape(label)}</th>" for label in headers)
+    return (
+        '<div class="energy-wrap"><table class="energy-board">'
+        f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
     )
 
 
@@ -877,7 +984,7 @@ def energy_page() -> None:
             """
             <header class="mast">
               <p class="kicker">Energy</p>
-              <h1>Which states are actually through it?</h1>
+              <h1>Have the green states switched?</h1>
             </header>
             """,
             unsafe_allow_html=True,
@@ -895,19 +1002,23 @@ def energy_page() -> None:
         f"""
         <header class="mast">
           <p class="kicker">Energy, {EARLIER} to {LATEST}</p>
-          <h1>Which states are actually through it?</h1>
+          <h1>{TITLE}</h1>
         </header>
         """,
         unsafe_allow_html=True,
     )
     _prose(
         "energy_deck",
-        "A state gets called green for topping a renewable list, or for being California. "
-        "I wanted those checked against the same file. "
-        f"This is the Energy Information Administration's state energy accounts, final {LATEST}, with {EARLIER} beside it "
-        "so a dam and a wind farm do not get the same credit. "
+        "A state gets called green for two reasons I keep hearing. It tops a renewable ranking, or it is California. "
+        "I want to know whether that means the state has switched off coal, oil, and natural gas. "
+        "Switched, here, means those three have become a small share of the fuel the state burns, "
+        "and the carbon charged to each person has come down with them. "
+        "A high renewable share can be wind turbines built since 2005, a dam that was already standing, "
+        "ethanol in the gasoline, or wood burned for heat. "
+        "A state can also use less energy per person while the fuel mix stays the same. "
+        f"This is the Energy Information Administration's state energy accounts, final {LATEST}, with {EARLIER} set next to it. "
         "A share is that fuel divided by the coal, natural gas, petroleum, nuclear, and renewable fuel burned inside the state. "
-        "Power that leaves the state stays on the books of the state that burned the fuel.",
+        "Electricity that leaves the state stays on the books of the state that burned the fuel.",
         "deck",
     )
     st.markdown('<p class="section-label">The renewable list</p>', unsafe_allow_html=True)
@@ -987,7 +1098,13 @@ def energy_page() -> None:
         "Carbon was not one of the four measurements in the combinations. Metric tons per person, from fuel burned in the state.",
     )
     _prose("energy_carbon", carbon_copy(study), "chapter")
-    st.markdown('<p class="section-label">So which states are through it?</p>', unsafe_allow_html=True)
+    st.markdown(
+        '<hr class="part-break">'
+        '<p class="part-title">The same states, side by side</p>',
+        unsafe_allow_html=True,
+    )
+    _prose("energy_board", board_copy(study), "chapter")
+    st.markdown(breakdown_html(study), unsafe_allow_html=True)
     _prose("energy_close", close_copy(study), "chapter")
 
 
@@ -1022,5 +1139,7 @@ if __name__ == "__main__":
     print(path_copy(ready))
     print("---")
     print(carbon_copy(ready))
+    print("---")
+    print(board_copy(ready))
     print("---")
     print(close_copy(ready))
