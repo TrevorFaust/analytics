@@ -365,6 +365,17 @@ def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = Tru
 
 def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
     ordered = cases.sort_values(["ts_gap", "name"], ascending=[not worst, True])
+    gap_label = [f"{value * 100:+.1f}" for value in ordered["ts_gap"]]
+    lower = ordered.loc[:, ["b2b_ts", "rest_ts"]].min(axis=1)
+    reach = ordered.loc[:, ["b2b_ts", "rest_ts"]].max(axis=1) - lower
+    custom = pandas.DataFrame(
+        {"b2b": ordered["b2b_ts"].to_numpy(), "rest": ordered["rest_ts"].to_numpy(), "gap": gap_label}
+    ).to_numpy()
+    hover = (
+        "<b>%{y}</b><br>Played yesterday: %{customdata[0]:.1%}<br>"
+        "One day off: %{customdata[1]:.1%}<br>"
+        "Gap: %{customdata[2]} points<extra></extra>"
+    )
     figure = go.Figure()
     figure.add_trace(
         go.Bar(
@@ -373,13 +384,8 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
             name="Played yesterday",
             orientation="h",
             marker_color=RED,
-            customdata=ordered.assign(pm=[f"{value:+.1f}" for value in ordered["b2b_pm"]])
-            .loc[:, ["b2b_n", "b2b_min", "pm"]]
-            .to_numpy(),
-            hovertemplate=(
-                "<b>%{y}</b><br>Played yesterday: %{x:.1%}<br>Games: %{customdata[0]:,}<br>"
-                "Minutes: %{customdata[1]:.1f}<br>Plus-minus: %{customdata[2]}<extra></extra>"
-            ),
+            customdata=custom,
+            hovertemplate=hover,
         )
     )
     figure.add_trace(
@@ -389,21 +395,45 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
             name="One day off",
             orientation="h",
             marker_color=GOLD,
-            customdata=ordered.assign(pm=[f"{value:+.1f}" for value in ordered["rest_pm"]])
-            .loc[:, ["rest_n", "rest_min", "pm"]]
-            .to_numpy(),
-            hovertemplate=(
-                "<b>%{y}</b><br>One day off: %{x:.1%}<br>Games: %{customdata[0]:,}<br>"
-                "Minutes: %{customdata[1]:.1f}<br>Plus-minus: %{customdata[2]}<extra></extra>"
-            ),
+            customdata=custom,
+            hovertemplate=hover,
+        )
+    )
+    figure.add_trace(
+        go.Bar(
+            y=ordered["name"],
+            x=reach,
+            base=lower,
+            name="Gap",
+            orientation="h",
+            width=0.16,
+            offset=0,
+            marker_color=CREAM,
+            marker_line_width=0,
+            customdata=custom,
+            hovertemplate=hover,
         )
     )
     values = pandas.concat([ordered["b2b_ts"], ordered["rest_ts"]])
     low = float(values.min())
     high = float(values.max())
     span = max(high - low, 0.04)
+    figure.add_trace(
+        go.Scatter(
+            x=[high + span * 0.14] * len(ordered),
+            y=ordered["name"],
+            mode="text",
+            text=gap_label,
+            textposition="middle left",
+            textfont=dict(color=CREAM, size=13),
+            hoverinfo="skip",
+            showlegend=False,
+        )
+    )
+    layout = chart_layout(max(420, 64 * len(ordered) + 40))
+    layout["margin"] = dict(layout["margin"], r=72)
     figure.update_layout(
-        **chart_layout(max(420, 64 * len(ordered) + 40)),
+        **layout,
         yaxis=dict(
             categoryorder="array",
             categoryarray=ordered["name"].tolist(),
@@ -416,7 +446,7 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
     )
     figure.update_xaxes(
         tickformat=".0%",
-        range=[low - span * 0.06, high + span * 0.1],
+        range=[low - span * 0.06, high + span * 0.42],
         title=dict(text="True shooting", font=dict(color=CREAM, size=13), standoff=10),
     )
     return figure
@@ -649,7 +679,8 @@ def hot_cold_switch(
         const hotSpec = { _figure_spec(hot_fig) };
         function fit(spec) {{
           spec.layout.height = {plot_height};
-          spec.layout.margin = Object.assign({{}}, spec.layout.margin, {{l: 188, r: 28, t: 18, b: 72}});
+          const side = spec.layout.margin || {{}};
+          spec.layout.margin = Object.assign({{}}, side, {{l: 188, r: Math.max(side.r || 0, 28), t: 18, b: 72}});
           if (spec.layout.yaxis) {{
             spec.layout.yaxis.automargin = true;
             if (spec.layout.yaxis.ticklabelstandoff == null) spec.layout.yaxis.ticklabelstandoff = 18;
@@ -1186,6 +1217,7 @@ def nba_page() -> None:
         )
         walk(
             f"Red is true shooting on a night after he played. Gold is true shooting with a day between his games. "
+            f"The cream bar is the gap between those two, and the number is that gap in points. "
             f"{cold_player['name']} is the widest drop, {rate(cold_player['b2b_ts'])} on {count(int(cold_player['b2b_n']))} second nights "
             f"and {rate(cold_player['rest_ts'])} on {count(int(cold_player['rest_n']))} games with a day off. "
             f"{hot_player['name']} is the widest gain, {rate(hot_player['b2b_ts'])} on {count(int(hot_player['b2b_n']))} second nights "
