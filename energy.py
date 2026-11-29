@@ -152,9 +152,11 @@ def _year_frame(tables: dict[str, pandas.DataFrame], year: int) -> pandas.DataFr
     frame["coal"] = frame["CLTCB"] / frame["stack"]
     frame["gas"] = frame["NGTCB"] / frame["stack"]
     frame["oil"] = frame["PATCB"] / frame["stack"]
+    frame["nuclear"] = frame["NUETB"] / frame["stack"]
     frame["hydro"] = frame["HYTCB"] / frame["stack"]
     frame["ws"] = (frame["WYTCB"] + frame["SOTCB"]) / frame["stack"]
     frame["bio"] = frame["BMTCB"] / frame["stack"]
+    frame["geo"] = (frame["re"] - frame["hydro"] - frame["ws"] - frame["bio"]).clip(lower=0)
     frame["biofuel"] = frame["BFTCB"] / frame["stack"]
     frame["wood"] = frame["WDTCB"] / frame["stack"]
     frame["person"] = frame["TETCB"] / frame["pop"]
@@ -281,12 +283,20 @@ def _layout(height: int, *, top: int = 36) -> dict:
     )
 
 
-def _axes(figure: go.Figure, *, x_title: str = "", y_title: str = "") -> None:
+def _axes(
+    figure: go.Figure,
+    *,
+    x_title: str = "",
+    y_title: str = "",
+    x_suffix: str = "",
+    y_suffix: str = "",
+) -> None:
     figure.update_xaxes(
         gridcolor=GRID,
         zeroline=False,
         tickfont=dict(color=MUTED, size=12),
         title=dict(text=x_title, font=dict(color=MUTED, size=13)),
+        ticksuffix=x_suffix,
         automargin=True,
     )
     figure.update_yaxes(
@@ -294,6 +304,7 @@ def _axes(figure: go.Figure, *, x_title: str = "", y_title: str = "") -> None:
         zeroline=False,
         tickfont=dict(color=INK, size=12),
         title=dict(text=y_title, font=dict(color=MUTED, size=13)),
+        ticksuffix=y_suffix,
         automargin=True,
     )
 
@@ -330,43 +341,23 @@ def _row(frame: pandas.DataFrame, code: str) -> pandas.Series:
     return frame.loc[code]
 
 
-def ranking_figure(study: Study) -> go.Figure:
-    frame = study.states.sort_values("re", ascending=True)
-    median = float(study.states["re"].median())
-    figure = go.Figure(
-        go.Bar(
-            x=frame["re"] * 100,
-            y=frame["name"],
-            orientation="h",
-            marker_color=GOLD,
-            hovertemplate="%{y}<br>Renewable share: %{x:.1f}%<extra></extra>",
-        )
-    )
-    figure.add_vline(x=median * 100, line_dash="dot", line_color=TEAL, line_width=2)
-    figure.add_annotation(
-        x=median * 100,
-        y=1,
-        yref="paper",
-        text="Median",
-        showarrow=False,
-        yanchor="bottom",
-        font=dict(family="Barlow, sans-serif", size=12, color=TEAL),
-    )
-    figure.update_layout(**_layout(980, top=28))
-    _axes(figure, x_title="Renewable share of fuel burned, 2024")
-    figure.update_xaxes(range=[0, float(frame["re"].max()) * 100 + 6])
-    return figure
-
-
 def piles_figure(study: Study) -> go.Figure:
     frame = study.states.sort_values("re", ascending=True)
-    figure = go.Figure()
-    piles = (
+    pieces = (
+        ("coal", "Coal", "#b7a99a"),
+        ("gas", "Natural gas", "#7eb6e0"),
+        ("oil", "Petroleum", "#e04b45"),
+        ("nuclear", "Nuclear", "#a06ad4"),
         ("hydro", "Hydro", TEAL),
         ("ws", "Wind and solar", GOLD),
         ("bio", "Biomass", CORAL),
+        ("geo", "Geothermal", "#8fd0c4"),
     )
-    for column, label, color in piles:
+    covered = frame.loc[:, [column for column, _label, _color in pieces]].sum(axis=1)
+    if float((covered - 1).abs().max()) > 0.02:
+        raise RuntimeError("Fuel shares no longer add to the fuel burned in the state.")
+    figure = go.Figure()
+    for column, label, color in pieces:
         figure.add_trace(
             go.Bar(
                 x=frame[column] * 100,
@@ -374,11 +365,12 @@ def piles_figure(study: Study) -> go.Figure:
                 orientation="h",
                 name=label,
                 marker_color=color,
-                hovertemplate="%{y}<br>" + label + ": %{x:.1f}%<extra></extra>",
+                hovertemplate="%{y}<br>" + label + ": %{x:.1f}% of fuel burned<extra></extra>",
             )
         )
-    figure.update_layout(**_layout(980, top=48), barmode="stack")
-    _axes(figure, x_title="Share of fuel burned, 2024")
+    figure.update_layout(**_layout(1080, top=78), barmode="stack")
+    _axes(figure, x_title="Percent of fuel burned, 2024", x_suffix="%")
+    figure.update_xaxes(range=[0, 100], dtick=20)
     return figure
 
 
@@ -399,7 +391,7 @@ def growth_figure(study: Study) -> go.Figure:
             )
         )
     figure.update_layout(**_layout(460, top=48))
-    _axes(figure, x_title="Year", y_title="Wind and solar, share of fuel burned")
+    _axes(figure, x_title="Year", y_title="Wind and solar, percent of fuel burned", y_suffix="%")
     figure.update_xaxes(dtick=2)
     return figure
 
@@ -439,7 +431,13 @@ def petroleum_figure(study: Study) -> go.Figure:
     figure.add_hline(y=oil_median, line_dash="dot", line_color=TEAL, line_width=1.5)
     figure.add_vline(x=re_median, line_dash="dot", line_color=TEAL, line_width=1.5)
     figure.update_layout(**_layout(520, top=28))
-    _axes(figure, x_title="Renewable share, 2024", y_title="Petroleum share, 2024")
+    _axes(
+        figure,
+        x_title="Renewable share of fuel burned, 2024",
+        y_title="Petroleum share of fuel burned, 2024",
+        x_suffix="%",
+        y_suffix="%",
+    )
     return figure
 
 
@@ -501,7 +499,7 @@ def loadings_figure(study: Study) -> go.Figure:
         zerolinecolor=RULE,
         zerolinewidth=1,
         tickfont=dict(color=MUTED),
-        title=dict(text="Pull on that combination", font=dict(color=MUTED, size=13)),
+        title=dict(text="Loading. No physical unit. Further right pulls a state that way.", font=dict(color=MUTED, size=13)),
     )
     figure.update_yaxes(tickfont=dict(color=INK, size=14), automargin=True)
     return figure
@@ -616,7 +614,12 @@ def _scatter(study: Study, x_column: str, y_column: str, x_title: str, y_title: 
     figure.add_vline(x=0, line_color=GRID, line_width=1)
     figure.update_layout(**_layout(620, top=48))
     figure.update_layout(margin=dict(l=72, r=36, t=48, b=64))
-    _axes(figure, x_title=x_title, y_title=y_title)
+    _axes(
+        figure,
+        x_title=x_title,
+        y_title=y_title,
+        y_suffix="%" if y_column == "re" else "",
+    )
     return figure
 
 
@@ -625,8 +628,8 @@ def map_figure(study: Study) -> go.Figure:
         study,
         "weight",
         "re",
-        "Weight, 2024. Right is a heavier economy.",
-        "Renewable share",
+        "Weight score. 0 is a typical state.",
+        "Renewable share of fuel burned",
         paths=False,
     )
 
@@ -636,8 +639,8 @@ def path_figure(study: Study) -> go.Figure:
         study,
         "weight",
         "re",
-        "Weight. Right is a heavier economy.",
-        "Renewable share",
+        "Weight score. 0 is a typical state.",
+        "Renewable share of fuel burned",
         paths=True,
     )
 
@@ -697,7 +700,8 @@ def forecast_figure(study: Study) -> go.Figure:
         gridcolor=GRID,
         zeroline=False,
         tickfont=dict(color=MUTED),
-        title=dict(text="Renewable share", font=dict(color=MUTED, size=13)),
+        title=dict(text="Renewable share of fuel burned", font=dict(color=MUTED, size=13)),
+        ticksuffix="%",
     )
     figure.update_yaxes(tickfont=dict(color=INK, size=14), automargin=True)
     return figure
@@ -708,8 +712,8 @@ def carbon_figure(study: Study) -> go.Figure:
         study,
         "weight",
         "co2",
-        "Weight, 2024. Right is a heavier economy.",
-        "Metric tons of CO2 per person, 2024",
+        "Weight score. 0 is a typical state.",
+        "CO2, metric tons per person",
         paths=False,
     )
 
@@ -745,7 +749,7 @@ def ranking_copy(study: Study) -> str:
     maine_then = _row(earlier, "ME")
     rank_label = _ordinal(int((states["re"] > california["re"]).sum()) + 1)
     return (
-        f"A renewable ranking in {LATEST} would call {top[0]}, {top[1]}, {top[2]}, {top[3]}, and {top[4]} the green states. "
+        f"The states at the top of this chart are the ones a renewable ranking would call green in {LATEST}: {top[0]}, {top[1]}, {top[2]}, {top[3]}, and {top[4]}. "
         f"California is the other name that word gets attached to, and on a share of fuel burned it is {rank_label}. "
         "A large state does not take this list by burning more of everything. "
         f"South Dakota leads, at {_share(dakota['re'])}, and coal, oil, and natural gas are still {_share(_fossil(dakota))} of what it burns. "
@@ -767,6 +771,7 @@ def piles_copy(study: Study) -> str:
     idaho = _row(states, "ID")
     idaho_then = _row(earlier, "ID")
     return (
+        f"The left side of each bar is coal, natural gas, petroleum, and nuclear. The right side is the renewable fuel. "
         f"Maine's lead in {EARLIER} was wood, and wood is still {_share(maine['bio'])} of the fuel it burns. "
         f"Washington and Oregon were already high because of dams. Washington's hydro share was {_share(washington_then['hydro'])} then and is {_share(washington['hydro'])} now, with wind and solar at {_share(washington['ws'])}. "
         f"Idaho was third in {EARLIER}, at {_share(idaho_then['re'])}, and it has slipped to {_share(idaho['re'])}. "
@@ -802,6 +807,7 @@ def petroleum_copy(study: Study) -> str:
     dakota = _row(states, "SD")
     california_then = _row(study.earlier, "CA")
     return (
+        "This chart is only two slices of the bar above. Coal, natural gas, and nuclear are the rest, which is why the two axes do not add to 100%. "
         f"If the climb had cleared the tank, South Dakota would sit low here. It has the highest renewable share, {_share(dakota['re'])}, and it still burns {_share(dakota['oil'])} petroleum. "
         f"California's renewable share rose from {_share(california_then['re'])} in {EARLIER} to {_share(california['re'])}, and petroleum is still {_share(california['oil'])} of its fuel. "
         "The ranking moved. The oil did not. "
@@ -1054,20 +1060,13 @@ def energy_page() -> None:
         "Electricity that leaves the state stays on the books of the state that burned the fuel.",
         "deck",
     )
-    st.markdown('<p class="section-label">The renewable list</p>', unsafe_allow_html=True)
+    st.markdown('<p class="section-label">The whole fuel pile</p>', unsafe_allow_html=True)
     _chart(
-        "Renewable share of the fuel burned",
-        ranking_figure(study),
-        "Fifty states, 2024. The District of Columbia is out. The dotted line is the median state.",
+        "Every fuel burned in the state",
+        piles_figure(study),
+        "Each bar is 100% of the coal, natural gas, petroleum, nuclear, and renewable fuel burned in the state in 2024. Highest renewable share at the top.",
     )
     _prose("energy_ranking", ranking_copy(study), "chapter")
-
-    st.markdown('<p class="section-label">What the list is made of</p>', unsafe_allow_html=True)
-    _chart(
-        "Hydro, wind and solar, biomass",
-        piles_figure(study),
-        "Same order as the list above. Geothermal is the sliver left off the stack. Hover a bar for the share.",
-    )
     _prose("energy_piles", piles_copy(study), "chapter")
 
     st.markdown('<p class="section-label">What actually grew</p>', unsafe_allow_html=True)
@@ -1082,7 +1081,7 @@ def energy_page() -> None:
     _chart(
         "Petroleum against the renewable share",
         petroleum_figure(study),
-        "Each dot is a state in 2024. Dotted lines are the median renewable share and the median petroleum share.",
+        "Each dot is a state in 2024. The two shares do not add to 100%. Coal, natural gas, and nuclear are the rest of the fuel. Dotted lines are the median state.",
     )
     _prose("energy_oil", petroleum_copy(study), "chapter")
 
@@ -1103,12 +1102,12 @@ def energy_page() -> None:
     _chart(
         "What moves together",
         loadings_figure(study),
-        "Gold is the weight combination. Teal is the renewable combination. A bar to the right pulls a state that way. A bar to the left pulls the other way.",
+        "The number on the axis is a loading, not a percent and not a Btu. Gold is the weight combination: energy per person, energy per dollar, and coal. Teal is the renewable share. A bar to the right pulls a state that way.",
     )
     _chart(
         "Fifty states, two combinations",
         map_figure(study),
-        "The vertical line is a typical state on the weight score. Hover a dot for the shares, energy per person, energy per dollar, and CO2 per person.",
+        "Horizontal position is a score with no unit of its own. Zero is a typical state. Further right means more energy per person, more energy per dollar, and a larger coal share. Vertical position is the renewable share of fuel burned.",
     )
     _prose("energy_map", map_copy(study), "chapter")
 
@@ -1120,7 +1119,7 @@ def energy_page() -> None:
     _chart(
         "Who moved",
         path_figure(study),
-        "Open dots are 2005, scored on the 2024 combinations. Gold dots are 2024. The brighter lines are the states named in the story.",
+        "Open dots are 2005. Gold dots are 2024. The horizontal score is the same weight score as the chart above: zero is a typical state, and right is a heavier economy. The vertical number is the renewable share of fuel burned.",
     )
     _prose("energy_path", path_copy(study), "chapter")
 
@@ -1128,7 +1127,7 @@ def energy_page() -> None:
     _chart(
         "CO2 per person against the weight",
         carbon_figure(study),
-        "Carbon was not one of the four measurements in the combinations. Metric tons per person, from fuel burned in the state.",
+        "Horizontal position is the weight score from the charts above. Vertical position is metric tons of CO2 per person from fuel burned in the state.",
     )
     _prose("energy_carbon", carbon_copy(study), "chapter")
     st.markdown(
@@ -1156,10 +1155,10 @@ def _cached_study(stamp: int) -> Study:
     import streamlit as st
 
     @st.cache_data(show_spinner=False)
-    def _load(_stamp: int) -> Study:
+    def _load(_stamp: int, _version: int) -> Study:
         return build_study()
 
-    return _load(stamp)
+    return _load(stamp, 2)
 
 
 if __name__ == "__main__":
