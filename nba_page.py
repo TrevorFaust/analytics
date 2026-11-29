@@ -82,6 +82,20 @@ def walk(text: str, *, key: str) -> None:
     story_paragraph(key, text, "chapter")
 
 
+def _story_removed(key: str) -> bool:
+    """Read the running app. Importing app here starts a second copy and crashes the live site."""
+    import sys
+
+    for name in ("__main__", "app"):
+        module = sys.modules.get(name)
+        if module is None:
+            continue
+        fn = module.__dict__.get("story_removed")
+        if callable(fn):
+            return fn(key)
+    return False
+
+
 def face_styles() -> None:
     st.html(
         """
@@ -507,12 +521,10 @@ def hot_cold_switch(
     caption_key: str,
 ) -> None:
     """Both charts are already in the page. The switch only shows one of them."""
-    from app import story_removed
-
-    if not story_removed(cold_key):
+    if not _story_removed(cold_key):
         with st.container(key=f"face-{face}-cold"):
             claim(cold_claim, key=cold_key)
-    if not story_removed(hot_key):
+    if not _story_removed(hot_key):
         with st.container(key=f"face-{face}-warm"):
             claim(hot_claim, key=hot_key)
     chart_height = int(cold_fig.layout.height or 420)
