@@ -1227,4 +1227,20 @@ def nba_page() -> None:
             key="nba_players_read",
         )
 
+    section("The toll")
+    closing = (
+        f"Back-to-backs shot {rate(second['ts'])} and won {rate(second['win_pct'])}. "
+        f"Games with one day off shot {rate(one['ts'])} and won {rate(one['win_pct'])}. "
+        f"{low_win['name']} won {rate(low_win['b2b_win'])} of their second nights and {rate(low_win['rest_win'])} of the others. "
+        f"{high_win['name']} won {rate(high_win['b2b_win'])} and {rate(high_win['rest_win'])}. "
+    )
+    if not cases.empty:
+        closing += (
+            f"{cold_player['name']} shot {rate(cold_player['b2b_ts'])} on the night after he played "
+            f"and {rate(cold_player['rest_ts'])} with a day off. "
+            f"{hot_player['name']} shot {rate(hot_player['b2b_ts'])} and {rate(hot_player['rest_ts'])}. "
+        )
+    closing += "The second night takes a toll on clubs and on players. For some of them the gap is wider than the league's."
+    walk(closing, key="nba_close")
+
     face_bridge()
