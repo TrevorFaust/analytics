@@ -40,7 +40,11 @@ def chart_layout(height: int) -> dict:
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Barlow, sans-serif", color=CREAM, size=14),
         margin=dict(l=8, r=28, t=28, b=8),
-        hoverlabel=dict(bgcolor="#1b2219", bordercolor="#3a4436", font_size=13, font_family="Barlow, sans-serif"),
+        hoverlabel=dict(
+            bgcolor="#21242b",
+            bordercolor="#5c6b54",
+            font=dict(color=CREAM, size=14, family="Barlow, sans-serif"),
+        ),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(color=CREAM)),
         barmode="group",
     )
@@ -313,18 +317,20 @@ def club_rest_figure(club: pandas.DataFrame, league: pandas.DataFrame) -> go.Fig
 
 
 def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = True, *, baseline: bool = True) -> go.Figure:
-    frame = gaps.sort_values(["ts_gap", "team"], ascending=[not worst, True])
+    frame = gaps.sort_values(["win_gap", "team"], ascending=[not worst, True])
     figure = go.Figure(
         go.Bar(
-            x=frame["ts_gap"],
+            x=frame["win_gap"],
             y=frame["name"],
             orientation="h",
-            marker_color=[RED if value < league_gap else BLUE for value in frame["ts_gap"]],
-            customdata=frame.loc[:, ["b2b_games", "b2b_ts", "rest_ts", "margin_gap"]].to_numpy(),
+            marker_color=[RED if value < league_gap else BLUE for value in frame["win_gap"]],
+            customdata=frame.assign(margin=[f"{value:+.1f}" for value in frame["margin_gap"]])
+            .loc[:, ["b2b_games", "b2b_win", "rest_win", "margin"]]
+            .to_numpy(),
             hovertemplate=(
-                "<b>%{y}</b><br>True shooting gap: %{x:+.1%}<br>"
+                "<b>%{y}</b><br>Win rate gap: %{x:+.1%}<br>"
                 "Back-to-back: %{customdata[1]:.1%}<br>Other games: %{customdata[2]:.1%}<br>"
-                "Margin gap: %{customdata[3]:+.1f}<br>Back-to-backs: %{customdata[0]}<extra></extra>"
+                "Margin gap: %{customdata[3]}<br>Back-to-backs: %{customdata[0]}<extra></extra>"
             ),
         )
     )
@@ -343,13 +349,17 @@ def club_gap_figure(gaps: pandas.DataFrame, league_gap: float, worst: bool = Tru
         xaxis=axis(),
         showlegend=False,
     )
-    gap_title = dict(text="True shooting gap", font=dict(color=CREAM, size=13), standoff=10)
+    gap_title = dict(text="Win rate gap", font=dict(color=CREAM, size=13), standoff=10)
+    low = float(frame["win_gap"].min())
+    high = float(frame["win_gap"].max())
     if baseline:
-        figure.update_xaxes(tickformat="+.1%", title=gap_title)
+        pad = max(abs(low) * 0.08, 0.01)
+        figure.update_xaxes(tickformat="+.1%", range=[low - pad, pad], title=gap_title)
     else:
-        high = max(float(frame["ts_gap"].max()), 0.01)
-        pad = max(high * 0.22, 0.004)
-        figure.update_xaxes(tickformat="+.1%", range=[-pad, high + pad], title=gap_title)
+        start = min(low, 0)
+        end = max(high, 0.01)
+        pad = max((end - start) * 0.12, 0.008)
+        figure.update_xaxes(tickformat="+.1%", range=[start - pad, end + pad], title=gap_title)
     return figure
 
 
@@ -363,10 +373,12 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
             name="Played yesterday",
             orientation="h",
             marker_color=RED,
-            customdata=ordered.loc[:, ["b2b_n", "b2b_min", "b2b_pm"]].to_numpy(),
+            customdata=ordered.assign(pm=[f"{value:+.1f}" for value in ordered["b2b_pm"]])
+            .loc[:, ["b2b_n", "b2b_min", "pm"]]
+            .to_numpy(),
             hovertemplate=(
                 "<b>%{y}</b><br>Played yesterday: %{x:.1%}<br>Games: %{customdata[0]:,}<br>"
-                "Minutes: %{customdata[1]:.1f}<br>Plus-minus: %{customdata[2]:+.1f}<extra></extra>"
+                "Minutes: %{customdata[1]:.1f}<br>Plus-minus: %{customdata[2]}<extra></extra>"
             ),
         )
     )
@@ -377,10 +389,12 @@ def cast_figure(cases: pandas.DataFrame, worst: bool = True) -> go.Figure:
             name="One day off",
             orientation="h",
             marker_color=GOLD,
-            customdata=ordered.loc[:, ["rest_n", "rest_min", "rest_pm"]].to_numpy(),
+            customdata=ordered.assign(pm=[f"{value:+.1f}" for value in ordered["rest_pm"]])
+            .loc[:, ["rest_n", "rest_min", "pm"]]
+            .to_numpy(),
             hovertemplate=(
                 "<b>%{y}</b><br>One day off: %{x:.1%}<br>Games: %{customdata[0]:,}<br>"
-                "Minutes: %{customdata[1]:.1f}<br>Plus-minus: %{customdata[2]:+.1f}<extra></extra>"
+                "Minutes: %{customdata[1]:.1f}<br>Plus-minus: %{customdata[2]}<extra></extra>"
             ),
         )
     )
@@ -641,6 +655,11 @@ def hot_cold_switch(
             if (spec.layout.yaxis.ticklabelstandoff == null) spec.layout.yaxis.ticklabelstandoff = 18;
           }}
           if (spec.layout.xaxis) spec.layout.xaxis.automargin = true;
+          spec.layout.hoverlabel = Object.assign({{}}, spec.layout.hoverlabel, {{
+            bgcolor: "#21242b",
+            bordercolor: "#5c6b54",
+            font: {{color: "#f3efe4", size: 14, family: "Barlow, sans-serif"}}
+          }});
           return spec;
         }}
         fit(coldSpec);
@@ -788,7 +807,7 @@ def nba_page() -> None:
     narrow = by_season.sort_values("ts_gap").iloc[-1]
     other = nba.pooled(played.loc[~played["IS_B2B"]])
     on_b2b = nba.pooled(played.loc[played["IS_B2B"]])
-    league_gap = float(on_b2b["ts"] - other["ts"])
+    league_gap = float(on_b2b["win_pct"] - other["win_pct"])
     worst_shot = gaps.iloc[0]
 
     players = cached_players(nba.cache_mtime())
@@ -1078,48 +1097,46 @@ def nba_page() -> None:
     )
 
     section("The clubs")
-    cold_clubs = gaps.nsmallest(ENDS, "ts_gap")
-    hot_clubs = gaps.nlargest(ENDS, "ts_gap")
-    cold_club = cold_clubs.loc[cold_clubs["ts_gap"].idxmin()]
-    hot_club = hot_clubs.loc[hot_clubs["ts_gap"].idxmax()]
+    cold_clubs = gaps.nsmallest(ENDS, "win_gap")
+    hot_clubs = gaps.nlargest(ENDS, "win_gap")
+    cold_club = cold_clubs.loc[cold_clubs["win_gap"].idxmin()]
+    hot_club = hot_clubs.loc[hot_clubs["win_gap"].idxmax()]
     hot_cold_switch(
         switch_id="nba-clubs-hot",
         face="clubs",
         cold_key="nba_clubs_cold",
         hot_key="nba_clubs_hot",
         cold_claim=(
-            f"The {cold_club['name']} shot {rate(cold_club['b2b_ts'])} on {count(int(cold_club['b2b_games']))} back-to-backs "
-            f"and {rate(cold_club['rest_ts'])} in their other games. The margin moved from "
-            f"{signed_points(cold_club['rest_margin'])} to {signed_points(cold_club['b2b_margin'])}, and the win rate moved from "
-            f"{rate(cold_club['rest_win'])} to {rate(cold_club['b2b_win'])}."
+            f"The {cold_club['name']} won {rate(cold_club['b2b_win'])} of {count(int(cold_club['b2b_games']))} back-to-backs "
+            f"and {rate(cold_club['rest_win'])} of their other games. The margin moved from "
+            f"{signed_points(cold_club['rest_margin'])} to {signed_points(cold_club['b2b_margin'])}."
         ),
         hot_claim=(
-            f"The {hot_club['name']} shot {rate(hot_club['b2b_ts'])} on {count(int(hot_club['b2b_games']))} back-to-backs "
-            f"and {rate(hot_club['rest_ts'])} in their other games. The margin moved from "
-            f"{signed_points(hot_club['rest_margin'])} to {signed_points(hot_club['b2b_margin'])}, and the win rate moved from "
-            f"{rate(hot_club['rest_win'])} to {rate(hot_club['b2b_win'])}."
+            f"The {hot_club['name']} won {rate(hot_club['b2b_win'])} of {count(int(hot_club['b2b_games']))} back-to-backs "
+            f"and {rate(hot_club['rest_win'])} of their other games. The margin moved from "
+            f"{signed_points(hot_club['rest_margin'])} to {signed_points(hot_club['b2b_margin'])}."
         ),
         cold_title="Straight out of the freezer",
         hot_title="The heater's still on",
         cold_fig=club_gap_figure(cold_clubs, league_gap, worst=True),
         hot_fig=club_gap_figure(hot_clubs, league_gap, worst=False, baseline=False),
         caption=(
-            f"Ice cold is the {ENDS} widest drops. Hot is the {ENDS} widest gains. "
-            f"Back-to-back true shooting minus the other games. "
+            f"Ice cold is the {ENDS} widest drops in win rate. Hot is the {ENDS} widest gains. "
+            f"Back-to-back win rate minus the other games. "
             f"The gold line on the cold chart is the league gap, {league_gap * 100:.1f} points. "
             "Red is a larger drop than the league."
         ),
         caption_key="nba_clubs_caption",
     )
     walk(
-        f"Win rate and true shooting land on different clubs. "
-        f"The {low_win['name']} won {rate(low_win['b2b_win'])} of {count(int(low_win['b2b_games']))} back-to-backs "
-        f"and {rate(low_win['rest_win'])} of their other games. True shooting was {abs(low_win['ts_gap']) * 100:.1f} points "
-        f"{'lower' if low_win['ts_gap'] < 0 else 'higher'}, "
-        f"and the margin moved {signed_points(low_win['margin_gap'])}. "
-        f"The {next_win['name']} won {rate(next_win['b2b_win'])} of their back-to-backs and {rate(next_win['rest_win'])} otherwise. "
-        f"The {high_win['name']} won {rate(high_win['b2b_win'])} on the second night and {rate(high_win['rest_win'])} otherwise, "
-        f"with true shooting {abs(high_win['ts_gap']) * 100:.1f} points {'lower' if high_win['ts_gap'] < 0 else 'higher'}.",
+        f"The bar is the back-to-back win rate minus the win rate in the other games. "
+        f"{low_win['name']} is the widest drop, {rate(low_win['b2b_win'])} of {count(int(low_win['b2b_games']))} second nights "
+        f"against {rate(low_win['rest_win'])} otherwise, and the margin moved from "
+        f"{signed_points(low_win['rest_margin'])} to {signed_points(low_win['b2b_margin'])}. "
+        f"{next_win['name']} won {rate(next_win['b2b_win'])} and {rate(next_win['rest_win'])}. "
+        f"{high_win['name']} is the widest gain, {rate(high_win['b2b_win'])} of {count(int(high_win['b2b_games']))} second nights "
+        f"against {rate(high_win['rest_win'])} otherwise. "
+        f"The gold line is the league gap, {league_gap * 100:.1f} points.",
         key="nba_win_clubs",
     )
     walk(
