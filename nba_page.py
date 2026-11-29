@@ -70,28 +70,22 @@ def points(value: float) -> str:
     return f"{value:.1f}"
 
 
-def _running_app():
-    """The script Streamlit is executing. Importing app starts a second, stale copy."""
-    import sys
-
-    main = sys.modules.get("__main__")
-    if main is not None and callable(main.__dict__.get("story_paragraph")):
-        return main
-    return sys.modules.get("app")
-
-
 def claim(text: str, *, key: str) -> None:
-    _running_app().story_paragraph(key, text, "reading")
+    from story import story_paragraph
+
+    story_paragraph(key, text, "reading")
 
 
 def walk(text: str, *, key: str) -> None:
-    _running_app().story_paragraph(key, text, "chapter")
+    from story import story_paragraph
+
+    story_paragraph(key, text, "chapter")
 
 
 def _story_removed(key: str) -> bool:
-    module = _running_app()
-    fn = module.__dict__.get("story_removed") if module is not None else None
-    return bool(fn(key)) if callable(fn) else False
+    from story import story_removed
+
+    return story_removed(key)
 
 
 def face_styles() -> None:
@@ -937,7 +931,9 @@ def nba_page() -> None:
         """,
         unsafe_allow_html=True,
     )
-    _running_app().story_paragraph(
+    from story import story_paragraph
+
+    story_paragraph(
         "nba_deck",
         "A back-to-back is a game on the day after that club's previous game. "
         "True shooting pools every field goal and free throw, points divided by twice the attempts plus 0.44 free throws. "

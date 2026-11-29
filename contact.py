@@ -824,7 +824,7 @@ _FACE_LIFT = """
 
 def _prose(key: str, default: str, css_class: str) -> None:
     """Same Edit control as the other pages. Saved text lives in story.json."""
-    from app import story_paragraph
+    from story import story_paragraph
 
     story_paragraph(key, default, css_class)
 

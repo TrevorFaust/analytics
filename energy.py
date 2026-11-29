@@ -651,7 +651,7 @@ def carbon_figure(study: Study) -> go.Figure:
 
 
 def _prose(key: str, default: str, css_class: str) -> None:
-    from app import story_paragraph
+    from story import story_paragraph
 
     story_paragraph(key, default, css_class)
 
