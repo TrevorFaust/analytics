@@ -70,30 +70,28 @@ def points(value: float) -> str:
     return f"{value:.1f}"
 
 
-def claim(text: str, *, key: str) -> None:
-    from app import story_paragraph
+def _running_app():
+    """The script Streamlit is executing. Importing app starts a second, stale copy."""
+    import sys
 
-    story_paragraph(key, text, "reading")
+    main = sys.modules.get("__main__")
+    if main is not None and callable(main.__dict__.get("story_paragraph")):
+        return main
+    return sys.modules.get("app")
+
+
+def claim(text: str, *, key: str) -> None:
+    _running_app().story_paragraph(key, text, "reading")
 
 
 def walk(text: str, *, key: str) -> None:
-    from app import story_paragraph
-
-    story_paragraph(key, text, "chapter")
+    _running_app().story_paragraph(key, text, "chapter")
 
 
 def _story_removed(key: str) -> bool:
-    """Read the running app. Importing app here starts a second copy and crashes the live site."""
-    import sys
-
-    for name in ("__main__", "app"):
-        module = sys.modules.get(name)
-        if module is None:
-            continue
-        fn = module.__dict__.get("story_removed")
-        if callable(fn):
-            return fn(key)
-    return False
+    module = _running_app()
+    fn = module.__dict__.get("story_removed") if module is not None else None
+    return bool(fn(key)) if callable(fn) else False
 
 
 def face_styles() -> None:
@@ -939,9 +937,7 @@ def nba_page() -> None:
         """,
         unsafe_allow_html=True,
     )
-    from app import story_paragraph
-
-    story_paragraph(
+    _running_app().story_paragraph(
         "nba_deck",
         "A back-to-back is a game on the day after that club's previous game. "
         "True shooting pools every field goal and free throw, points divided by twice the attempts plus 0.44 free throws. "

@@ -703,28 +703,43 @@ def archive_story(key: str, text: str) -> None:
     save_story_history(history)
 
 
+def _removed_text(text: str) -> bool:
+    return "".join(text.split()).lower() in {"delete", "deleted"}
+
+
 def personal_copy() -> bool:
-    """Edit controls stay on this machine. The live site does not show them."""
+    """Edit controls stay on this machine. The published app is view only."""
+    import os
+
+    # Streamlit Cloud mounts the repo here and then calls the app localhost.
+    if os.path.isdir("/mount/src"):
+        return False
     try:
         url = str(st.context.url or "")
         headers = st.context.headers
-        host = ""
-        if headers is not None:
-            host = str(headers.get("Host") or headers.get("host") or "")
     except Exception:
         return False
-    blob = f"{url} {host}".lower()
-    if "streamlit.app" in blob:
+    host = ""
+    forwarded = ""
+    if headers is not None:
+        host = str(headers.get("Host") or headers.get("host") or "")
+        forwarded = str(headers.get("X-Forwarded-Host") or headers.get("x-forwarded-host") or "")
+    blob = f"{url} {host} {forwarded}".lower()
+    if any(mark in blob for mark in ("streamlit.app", "streamlit.io", "streamlit.cloud")):
+        return False
+    if forwarded and "localhost" not in forwarded and "127.0.0.1" not in forwarded:
         return False
     return "localhost" in blob or "127.0.0.1" in blob
 
 
 def story_removed(key: str) -> bool:
-    return load_story().get(key, "").strip().lower() in {"delete", "deleted"}
+    return _removed_text(load_story().get(key, ""))
 
 
 def story_line(key: str, default: str) -> str:
     saved = load_story().get(key, "")
+    if _removed_text(saved):
+        return ""
     if saved.strip():
         return saved
     return default
@@ -736,7 +751,8 @@ def story_html(text: str) -> str:
 
 def story_paragraph(key: str, default: str, css_class: str) -> None:
     """Show one story paragraph. On localhost, Edit underneath opens that paragraph only."""
-    if story_removed(key):
+    shown = story_line(key, default)
+    if story_removed(key) or not shown.strip():
         return
     state_key = f"story_edit_{key}"
     editing = personal_copy() and st.session_state.get("story_editing") == key
@@ -774,7 +790,7 @@ def story_paragraph(key: str, default: str, css_class: str) -> None:
             st.rerun()
         return
     st.markdown(
-        f'<p class="{css_class}">{story_html(story_line(key, default))}</p>',
+        f'<p class="{css_class}">{story_html(shown)}</p>',
         unsafe_allow_html=True,
     )
     if not personal_copy():
