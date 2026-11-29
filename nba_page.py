@@ -1227,7 +1227,7 @@ def nba_page() -> None:
             key="nba_players_read",
         )
 
-    section("The toll")
+    section("The verdict")
     closing = (
         f"Back-to-backs shot {rate(second['ts'])} and won {rate(second['win_pct'])}. "
         f"Games with one day off shot {rate(one['ts'])} and won {rate(one['win_pct'])}. "
