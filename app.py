@@ -433,7 +433,7 @@ button:focus-visible {
   outline-offset: 2px;
 }
 .index {
-  max-width: 44rem;
+  max-width: 68rem;
   margin: 0.2rem auto 2.5rem;
 }
 .subjects {
