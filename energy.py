@@ -15,14 +15,16 @@ from pathlib import Path
 import numpy as np
 import pandas
 import plotly.graph_objects as go
-from sklearn.decomposition import PCA
-from sklearn.preprocessing import StandardScaler
+
+import published
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "energy"
 BTU_PATH = DATA / "use_all_btu.csv"
 INDICATOR_PATH = DATA / "energy_indicators.csv"
 CO2_PATH = DATA / "co2_all.csv"
+ENERGY_PUBLISHED = DATA / "published" / "energy.pkl"
+ENERGY_VERSION = 1
 
 EARLIER = 2005
 LATEST = 2024
@@ -194,6 +196,9 @@ def _orient(components: np.ndarray, scores: np.ndarray, variance: np.ndarray):
 
 
 def build_study() -> Study:
+    from sklearn.decomposition import PCA
+    from sklearn.preprocessing import StandardScaler
+
     btu = pandas.read_csv(BTU_PATH)
     indicators = pandas.read_csv(INDICATOR_PATH)
     carbon = pandas.read_csv(CO2_PATH)
@@ -1014,11 +1019,17 @@ def _chart(title: str, figure: go.Figure, caption: str) -> None:
     st.caption(caption)
 
 
+def publish_energy() -> Study:
+    study = build_study()
+    published.write(ENERGY_PUBLISHED, ENERGY_VERSION, study)
+    return study
+
+
 def energy_page() -> None:
     import streamlit as st
 
     st.html('<p class="back"><a href="/">Home</a></p>')
-    if not files_ready():
+    if not ENERGY_PUBLISHED.exists() and not files_ready():
         st.markdown(
             """
             <header class="mast">
@@ -1035,8 +1046,7 @@ def energy_page() -> None:
         )
         return
 
-    stamp = BTU_PATH.stat().st_mtime_ns + INDICATOR_PATH.stat().st_mtime_ns + CO2_PATH.stat().st_mtime_ns
-    study = _cached_study(stamp)
+    study = _cached_study()
     st.markdown(
         f"""
         <header class="mast">
@@ -1151,18 +1161,24 @@ def energy_page() -> None:
     _prose("energy_forecast", forecast_copy(study), "chapter")
 
 
-def _cached_study(stamp: int) -> Study:
+def _cached_study() -> Study:
     import streamlit as st
 
     @st.cache_data(show_spinner=False)
-    def _load(_stamp: int, _version: int) -> Study:
-        return build_study()
+    def _load(stamp: int, version: int) -> Study:
+        saved = published.read(ENERGY_PUBLISHED, version)
+        if saved is not None:
+            return saved
+        return publish_energy()
 
-    return _load(stamp, 2)
+    stamp = ENERGY_PUBLISHED.stat().st_mtime_ns if ENERGY_PUBLISHED.exists() else 0
+    return _load(stamp, ENERGY_VERSION)
 
 
 if __name__ == "__main__":
-    ready = build_study()
+    import energy
+
+    ready = energy.publish_energy()
     print(ranking_copy(ready))
     print("---")
     print(piles_copy(ready))

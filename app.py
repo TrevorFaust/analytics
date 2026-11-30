@@ -25,11 +25,9 @@ from analysis import (
     month_totals,
     opening_games,
     quarter_breakdown,
-    story_facts,
     quarter_matchups,
     SLOT_ORDER,
     schedule_slot,
-    run_study,
     team_week_totals,
     type_reading,
     volume_reading,
@@ -1287,11 +1285,12 @@ def target_table(study) -> pandas.DataFrame:
     return pandas.DataFrame(rows)
 
 
-@st.cache_data(show_spinner="Fitting the season model...")
+@st.cache_data(show_spinner=False)
 def cached_study(games_mtime: float, penalties_mtime: float):
     del games_mtime, penalties_mtime
-    games, penalties = load_frames()
-    return run_study(games, penalties)
+    from analysis import published_nfl
+
+    return published_nfl()["study"]
 
 
 SIDE_COLORS = {"Offense": "#e6b325", "Defense": "#2aafc4", "Other": "#b7b2a4"}
@@ -2587,7 +2586,10 @@ def mover_figure(movers: pandas.DataFrame) -> go.Figure:
 
 @st.cache_data(show_spinner=False)
 def cached_story(_games_mtime: float, _penalties_mtime: float, _version: int = 5):
-    return story_facts(*load_frames())
+    del _games_mtime, _penalties_mtime, _version
+    from analysis import published_nfl
+
+    return published_nfl()["facts"]
 
 
 def analysis_section(pace) -> None:

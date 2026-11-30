@@ -21,9 +21,12 @@ import pandas
 import plotly.graph_objects as go
 import streamlit as st
 from PIL import Image
-from sklearn.ensemble import HistGradientBoostingRegressor
+
+import published
 
 RAW = Path(__file__).resolve().parent / "data" / "baseball" / "statcast_bip.parquet"
+BUNDLE = RAW.parent / "published" / "contact.pkl"
+BUNDLE_VERSION = 1
 HEADS = RAW.parent / "heads"
 TEAMS = RAW.parent / "batter_team.parquet"
 MIN_BALLS = 200
@@ -282,6 +285,8 @@ def _bin_predictions(train: pandas.DataFrame, test: pandas.DataFrame) -> numpy.n
 
 
 def fit_study(balls: pandas.DataFrame) -> ContactStudy:
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
     needed = {"launch_speed", "launch_angle", "woba_value", "estimated_woba_using_speedangle", "season", "game_date"}
     missing = needed.difference(balls.columns)
     if missing:
@@ -497,12 +502,8 @@ def _zone_grid(test: pandas.DataFrame, *, hits_only: bool = True) -> tuple[panda
     return grouped, top, bot
 
 
-@st.cache_data(show_spinner=False)
-def _zone_boards(path: str, mtime_ns: int) -> tuple[pandas.DataFrame | None, pandas.DataFrame | None, float, float]:
+def _zones_from_frame(balls: pandas.DataFrame) -> tuple[pandas.DataFrame | None, pandas.DataFrame | None, float, float]:
     """Hits-only grid and the full balls-in-play grid for the scored season."""
-    del mtime_ns
-    columns = ["season", "game_date", "plate_x", "plate_z", "woba_value", "events", "sz_top", "sz_bot"]
-    balls = pandas.read_parquet(path, columns=columns)
     _train, test, _train_label, _test_label = _split(balls)
     hits, top, bot = _zone_grid(test, hits_only=True)
     everything, _top, _bot = _zone_grid(test, hits_only=False)
@@ -1723,11 +1724,8 @@ def _zone_board(hits: pandas.DataFrame, everything: pandas.DataFrame, top: float
         )
 
 
-@st.cache_data(show_spinner=False)
-def _launch_profile(path: str, mtime_ns: int) -> pandas.DataFrame:
+def _launch_from_frame(balls: pandas.DataFrame) -> pandas.DataFrame:
     """Mean exit velocity for each hitter in the scored season."""
-    del mtime_ns
-    balls = pandas.read_parquet(path, columns=["season", "game_date", "batter", "launch_speed", "launch_angle"])
     _train, test, _train_label, _test_label = _split(balls)
     test = test.dropna(subset=["launch_speed"]).copy()
     test["batter"] = pandas.to_numeric(test["batter"], errors="coerce").astype("int64")
@@ -1808,7 +1806,7 @@ def _buried_scale(study: ContactStudy) -> str:
             f"The league on the scored balls is {study.league_woba:.3f}."
         )
     judge, ohtani, kurtz, stowers = (rows[name] for name in ("Aaron Judge", "Shohei Ohtani", "Nick Kurtz", "Kyle Stowers"))
-    profile = _launch_profile(str(RAW), RAW.stat().st_mtime_ns)
+    profile = _bundle()["launch"]
     speeds = []
     for row in (judge, ohtani, kurtz, stowers):
         match = profile.loc[profile["batter"].eq(int(row["batter"]))]
@@ -1900,7 +1898,7 @@ def _mix_names(roster: pandas.DataFrame) -> str:
         )
     raleigh, caminero, aranda, gonzalez, espinal = (rows[name] for name in wanted)
     swing = ""
-    profile = _launch_profile(str(RAW), RAW.stat().st_mtime_ns)
+    profile = _bundle()["launch"]
     match = profile.loc[profile["batter"].eq(int(gonzalez["batter"]))]
     if not match.empty:
         swing = (
@@ -2660,9 +2658,40 @@ def _chart_key(league_woba: float) -> None:
     st.markdown(f'<div class="gloss-row">{"".join(rows)}</div>', unsafe_allow_html=True)
 
 
+def build_contact_bundle() -> dict:
+    balls = pandas.read_parquet(RAW)
+    forecast_columns = ["season", "batter", "home_team", "events", "woba_value", "estimated_woba_using_speedangle"]
+    return {
+        "study": fit_study(balls),
+        "forecast": build_forecast(balls.loc[:, forecast_columns]),
+        "zones": _zones_from_frame(balls),
+        "launch": _launch_from_frame(balls),
+    }
+
+
+def publish_contact() -> dict:
+    bundle = build_contact_bundle()
+    published.write(BUNDLE, BUNDLE_VERSION, bundle)
+    return bundle
+
+
+@st.cache_data(show_spinner=False)
+def _load_bundle(stamp: int) -> dict:
+    del stamp
+    saved = published.read(BUNDLE, BUNDLE_VERSION)
+    if saved is not None:
+        return saved
+    return publish_contact()
+
+
+def _bundle() -> dict:
+    stamp = BUNDLE.stat().st_mtime_ns if BUNDLE.exists() else 0
+    return _load_bundle(stamp)
+
+
 def contact_page() -> None:
     st.html('<p class="back"><a href="/">Home</a></p>')
-    if not RAW.exists():
+    if not BUNDLE.exists() and not RAW.exists():
         st.markdown(
             """
             <header class="mast">
@@ -2680,7 +2709,7 @@ def contact_page() -> None:
         )
         return
 
-    study = _cached_study(str(RAW), RAW.stat().st_mtime_ns)
+    study = _bundle()["study"]
     st.markdown(
         f"""
         <header class="mast">
@@ -2733,7 +2762,7 @@ def contact_page() -> None:
         "The red patch around 110 mph and 30 degrees is where the guess reaches a home run.",
         "chapter",
     )
-    hits_zone, all_zone, zone_top, zone_bot = _zone_boards(str(RAW), RAW.stat().st_mtime_ns)
+    hits_zone, all_zone, zone_top, zone_bot = _bundle()["zones"]
     if hits_zone is not None and not hits_zone.empty and all_zone is not None and not all_zone.empty:
         st.markdown('<p class="section-label">Where the pitch was</p>', unsafe_allow_html=True)
         _prose(
@@ -2820,7 +2849,7 @@ def contact_page() -> None:
     _prose("contact_scale", _buried_scale(study), "chapter")
     st.markdown('<p class="section-label">Hitters, per ball in play</p>', unsafe_allow_html=True)
     roster = _attach_clubs(study.hitters)
-    launch = _launch_profile(str(RAW), RAW.stat().st_mtime_ns)
+    launch = _bundle()["launch"]
     roster = roster.merge(launch.loc[:, ["batter", "ev", "la"]], on="batter", how="left")
     club_names = sorted({name for name in roster["club"].tolist() if name})
     picker, key_col = st.columns([1.15, 3.4], vertical_alignment="center")
@@ -2885,7 +2914,7 @@ def contact_page() -> None:
             "A hitter can miss often and still land in the top right, because this chart only keeps the balls he hit."
         )
 
-    forecast = _cached_forecast(str(RAW), RAW.stat().st_mtime_ns)
+    forecast = _bundle()["forecast"]
     st.markdown('<p class="section-label">Next season</p>', unsafe_allow_html=True)
     _prose("contact_forecast", _buried_forecast(forecast), "chapter")
     coming = int(forecast.seasons[-1]) + 1 if forecast.seasons else 2026
@@ -2911,22 +2940,11 @@ def contact_page() -> None:
     _prose("contact_forecast_read", "", "chapter")
 
 
-@st.cache_data(show_spinner="Building the season guesses...")
-def _cached_forecast(path: str, mtime_ns: int) -> ForecastReport:
-    del mtime_ns
-    # Swing guess blends several seasons of contact. Age is not in the guess.
-    columns = ["season", "batter", "home_team", "events", "woba_value", "estimated_woba_using_speedangle"]
-    return build_forecast(pandas.read_parquet(path, columns=columns))  # hit counts on the guess board
-
-
-@st.cache_data(show_spinner="Fitting the contact model...")
-def _cached_study(path: str, mtime_ns: int) -> ContactStudy:
-    del mtime_ns
-    return fit_study(pandas.read_parquet(path))  # zone chart averages hits only
-
-
 if __name__ == "__main__":
-    done = fit_study(pandas.read_parquet(RAW))
+    import contact
+
+    done = contact.publish_contact()["study"]
+    print(f"saved {contact.BUNDLE}")
     print(f"train {done.train_label} n={done.train_n:,}")
     print(f"test  {done.test_label} n={done.test_n:,}")
     print(f"mae model {done.mae_model:.4f}  savant {done.mae_savant:.4f}  grid {done.mae_bins:.4f}")

@@ -151,12 +151,12 @@ def row_for(table: pandas.DataFrame, label: str) -> pandas.Series:
     return table.loc[table["label"].eq(label)].iloc[0]
 
 
-@st.cache_data(show_spinner="Loading NBA game logs...")
+@st.cache_data(show_spinner=False)
 def cached_schedule(_mtime: float) -> pandas.DataFrame:
     return nba.attach_schedule(nba.load_team_logs())
 
 
-@st.cache_data(show_spinner="Loading player game logs...")
+@st.cache_data(show_spinner=False)
 def cached_players(_mtime: float) -> pandas.DataFrame:
     if not nba.player_logs_ready():
         return pandas.DataFrame()

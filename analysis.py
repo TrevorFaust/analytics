@@ -17,11 +17,14 @@ with everything else that changed in that season.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas
-import statsmodels.api as sm
 
 from penalties import load_frames
+
+NFL_PUBLISHED = Path(__file__).resolve().parent / "data" / "tables" / "published" / "nfl.pkl"
+NFL_VERSION = 1
 
 YEAR_ZERO = 2000
 SHIFTS = (
@@ -115,6 +118,8 @@ def _design(frame: pandas.DataFrame) -> pandas.DataFrame:
 
 
 def _fit(frame: pandas.DataFrame, outcome: pandas.Series, name: str) -> Fit:
+    import statsmodels.api as sm
+
     design = _design(frame)
     model = sm.OLS(outcome.astype(float), design).fit(
         cov_type="cluster",
@@ -888,9 +893,27 @@ def story_facts(games: pandas.DataFrame, penalties: pandas.DataFrame) -> StoryFa
     )
 
 
-def _check() -> None:
+def publish_nfl() -> dict:
     games, penalties = load_frames()
-    study = run_study(games, penalties)
+    saved = {"study": run_study(games, penalties), "facts": story_facts(games, penalties)}
+    import published
+
+    published.write(NFL_PUBLISHED, NFL_VERSION, saved)
+    return saved
+
+
+def published_nfl() -> dict:
+    import published
+
+    saved = published.read(NFL_PUBLISHED, NFL_VERSION)
+    if saved is not None:
+        return saved
+    return publish_nfl()
+
+
+def _check() -> None:
+    saved = publish_nfl()
+    study = saved["study"]
     if study.volume.n_seasons < 20:
         raise SystemExit(f"Expected 20+ seasons, got {study.volume.n_seasons}")
     baseline = study.volume.term("const")
@@ -907,4 +930,6 @@ def _check() -> None:
 
 
 if __name__ == "__main__":
-    _check()
+    import analysis
+
+    analysis._check()

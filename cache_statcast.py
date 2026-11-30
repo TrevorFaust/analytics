@@ -239,3 +239,6 @@ if __name__ == "__main__":
         download_zone()
     else:
         download()
+    from contact import publish_contact
+
+    publish_contact()

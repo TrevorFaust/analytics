@@ -159,6 +159,9 @@ def build_tables() -> None:
     penalties.to_parquet(TABLES / "penalties.parquet", index=False)
     print(f"Games: {len(games):,} rows -> data/tables/games.parquet")
     print(f"Penalties: {len(penalties):,} rows -> data/tables/penalties.parquet")
+    from analysis import publish_nfl
+
+    publish_nfl()
 
 
 def replace_season(year: int) -> None:
@@ -183,6 +186,9 @@ def replace_season(year: int) -> None:
     games.sort_values(["season", "week", "game_id", "team"]).to_parquet(games_path, index=False)
     penalties.sort_values(["season", "week", "game_id", "team"]).to_parquet(penalties_path, index=False)
     print(f"Replaced {year}: {len(new_games):,} team-games, {len(new_penalties):,} flags.")
+    from analysis import publish_nfl
+
+    publish_nfl()
 
 
 def ensure_tables() -> None:

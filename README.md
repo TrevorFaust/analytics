@@ -46,7 +46,7 @@ pybaseball and scikit-learn are in `requirements.txt`. Rebuild the file with:
 .\.venv\Scripts\python.exe cache_statcast.py
 ```
 
-The page is at http://localhost:8501/expected-contact. Month files sit in `data/baseball/parts`. The page reads `data/baseball/statcast_bip.parquet`.
+The page is at http://localhost:8501/expected-contact. Month files sit in `data/baseball/parts`. The balls sit in `data/baseball/statcast_bip.parquet`. The live page reads the saved fit in `data/baseball/published/contact.pkl` and does not fit the model when someone opens it. `cache_statcast.py` rewrites the balls and then saves that fit.
 
 ## Basketball
 
@@ -73,7 +73,7 @@ The energy page asks whether a state called green has switched off coal, oil, an
 
 The file is the Energy Information Administration's State Energy Data System, final 2024, released June 26, 2026. A share is that fuel divided by the coal, natural gas, petroleum, nuclear, and renewable fuel burned in the state. Four measurements go into the picture: renewable share, coal share, energy per person, and energy per dollar of real GDP. Each is scaled by its own spread. A principal component fit then collapses them. One combination is the weight of the economy. The other is mostly the renewable share. The page draws the renewable share itself on the vertical axis, so a heavy state with almost no renewable fuel stays at the bottom.
 
-The page is at http://localhost:8501/energy-states. The three source files sit in `data/energy`. To pull them again:
+The page is at http://localhost:8501/energy-states. It reads the saved picture in `data/energy/published/energy.pkl` and does not fit again on open. The three source files sit in `data/energy`. To pull them again:
 
 ```
 .\.venv\Scripts\python.exe cache_energy.py
@@ -90,7 +90,7 @@ The dashboard reads those files and aggregates them for the current filters.
 
 ## The fit
 
-`analysis.py` asks whether the regular-season rate changed at three pre-chosen officiating seasons: 2004 (defensive holding and illegal contact), 2018 (roughing the passer), and 2021 (taunting). The outcome is flags per team-game, including games with zero. The mean is a yearly drift plus a level shift at each of those seasons. Standard errors are clustered by season. The page walks the waves on the chart: the 1999-2003 baseline, the 2004 illegal-contact crackdown, the quiet years from 2006 to 2013, the 2014-2019 holding plateau, 2018 roughing the passer, the 2020 empty-stadium drop, and the 2024 illegal-formation emphasis. Lines on the chart are points of emphasis or rule changes, plus 2020 for the season played without crowds. The era table uses those same stretches. It then shows which calls rose or fell, regular season against the playoffs, and one penalty type as calls per season.
+`analysis.py` asks whether the regular-season rate changed at three pre-chosen officiating seasons: 2004 (defensive holding and illegal contact), 2018 (roughing the passer), and 2021 (taunting). The outcome is flags per team-game, including games with zero. The mean is a yearly drift plus a level shift at each of those seasons. Standard errors are clustered by season. The page reads that fit from `data/tables/published/nfl.pkl`. Opening the page does not fit it again. Building the tables writes the file. The page walks the waves on the chart: the 1999-2003 baseline, the 2004 illegal-contact crackdown, the quiet years from 2006 to 2013, the 2014-2019 holding plateau, 2018 roughing the passer, the 2020 empty-stadium drop, and the 2024 illegal-formation emphasis. Lines on the chart are points of emphasis or rule changes, plus 2020 for the season played without crowds. The era table uses those same stretches. It then shows which calls rose or fell, regular season against the playoffs, and one penalty type as calls per season.
 
 Try a slice filters the team lookup. Those controls do not change the fit.
 

@@ -24,6 +24,9 @@ def main() -> None:
         print(f"Downloading {name}")
         urllib.request.urlretrieve(url, target)
         print(f"  {target.stat().st_size:,} bytes")
+    from energy import publish_energy
+
+    publish_energy()
 
 
 if __name__ == "__main__":
