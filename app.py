@@ -37,6 +37,7 @@ from analysis import (
 from nba_page import nba_page
 from contact import contact_page
 from energy import energy_page
+from draft_page import draft_page
 from story import story_paragraph
 from penalties import (
     TEAM_NAMES,
@@ -3532,6 +3533,12 @@ CATALOG = [
                 "dek": "Flags and penalty yards for every regular-season game since 1999.",
                 "url_path": "nfl-penalties",
                 "render": penalties_page,
+            },
+            {
+                "title": "Does waiting on a quarterback beat the board?",
+                "dek": "One frozen draft rule, scored against a 12-team PPR league that follows ADP.",
+                "url_path": "draft-wait",
+                "render": draft_page,
             }
         ],
     },
