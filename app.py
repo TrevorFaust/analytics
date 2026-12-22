@@ -3533,12 +3533,6 @@ CATALOG = [
                 "dek": "Flags and penalty yards for every regular-season game since 1999.",
                 "url_path": "nfl-penalties",
                 "render": penalties_page,
-            },
-            {
-                "title": "Does waiting on a quarterback beat the board?",
-                "dek": "One frozen draft rule, scored against a 12-team PPR league that follows ADP.",
-                "url_path": "draft-wait",
-                "render": draft_page,
             }
         ],
     },
@@ -3611,6 +3605,10 @@ def boot() -> None:
             pages.append(
                 st.Page(project["render"], title=project["title"], url_path=project["url_path"])
             )
+    # Local review only. Leave this off CATALOG until the page is ready to list.
+    pages.append(
+        st.Page(draft_page, title="Does waiting on a quarterback beat the board?", url_path="draft-wait")
+    )
     st.navigation(pages, position="hidden").run()
 
 

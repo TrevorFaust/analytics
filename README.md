@@ -1,6 +1,6 @@
 # Analytics
 
-The app opens on a subject index: baseball, basketball, football, and energy. Open a subject to see the projects inside it. Baseball holds a draft of the expected-contact model, fit on one season of balls in play and scored on the next. Basketball asks whether a back-to-back costs a team its shot, then follows that question into a few clubs and a few players. Football holds the penalties page, which walks regular-season flags from 1999 through the season still being played, and a draft page that asks whether waiting on a quarterback beats a league that follows ADP. Energy asks whether a state called green has switched off coal, oil, and natural gas.
+The app opens on a subject index: baseball, basketball, football, and energy. Open a subject to see the projects inside it. Baseball holds a draft of the expected-contact model, fit on one season of balls in play and scored on the next. Basketball asks whether a back-to-back costs a team its shot, then follows that question into a few clubs and a few players. Football holds the penalties page, which walks regular-season flags from 1999 through the season still being played. Energy asks whether a state called green has switched off coal, oil, and natural gas.
 
 ## Open it
 
@@ -10,7 +10,7 @@ From this folder:
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-The index is at http://localhost:8501. The penalties page is at http://localhost:8501/nfl-penalties, and linked from Football. The draft page is at http://localhost:8501/draft-wait, and linked from Football. The contact draft is at http://localhost:8501/expected-contact, and linked from Baseball. The efficiency page is at http://localhost:8501/nba-logs, and linked from Basketball. On the penalties page, the story uses every regular season. One chart lower on the page, Try a slice, redraws that chart, the game table, and the team ranking. The note under the team chart is saved in `notes.json` when you click Save note.
+The index is at http://localhost:8501. The penalties page is at http://localhost:8501/nfl-penalties, and linked from Football. The contact draft is at http://localhost:8501/expected-contact, and linked from Baseball. The efficiency page is at http://localhost:8501/nba-logs, and linked from Basketball. On the penalties page, the story uses every regular season. One chart lower on the page, Try a slice, redraws that chart, the game table, and the team ranking. The note under the team chart is saved in `notes.json` when you click Save note.
 
 ## Add a project
 
@@ -109,15 +109,3 @@ Heavy clubs against each other ranks clubs inside each season, then keeps games 
 A row in `penalties.parquet` is a play with `penalty = 1`. The penalized team is `penalty_team`. Penalties per team divides that count by games played, including games with zero flags. Flags in the game add both clubs. Offense means `penalty_team` had the ball. Home and away follow the penalized team.
 
 nflverse already uses the current team codes (LV, LAC, LA) on older seasons.
-
-## Waiting on a quarterback
-
-The draft page asks whether one written rule beats a 12-team PPR league that follows ADP. The rule, frozen before the leagues were scored: one team skips quarterback until round 10, then takes the best quarterback left. The other eleven follow Fantasy Football Calculator ADP, with a little noise from each player's usual slide. Starter points from weeks 1 through 14 decide the season. The top 6 make the playoffs. Kickers and defenses stay out.
-
-The main test is 2015 through 2024. 2025 uses the same rule and was not used to pick the round. A t-test asks whether the waiting team's season-average point gap sits above zero. A chi-square asks whether that team made the playoffs more often than half the league. The live page reads `data/draft/published/draft.pkl` and does not simulate again on open.
-
-```
-.\.venv\Scripts\python.exe cache_draft.py
-```
-
-That script saves the ADP files and the weekly skill scores under `data/draft`, then writes the saved study.
